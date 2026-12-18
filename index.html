@@ -145,13 +145,14 @@
       flex-wrap: wrap;
       margin-top: 10px;
     }
-    input[type="date"], textarea {
+    input[type="text"], input[type="date"], textarea {
       padding: 9px 12px;
       border: 1px solid var(--border);
       border-radius: 10px;
       font-size: 13px;
       font-family: inherit;
     }
+    input[type="text"] { flex: 1; min-width: 240px; }
     textarea { width: 100%; min-height: 120px; resize: vertical; }
     .thumbs {
       display: flex;
@@ -264,6 +265,15 @@
     <div class="header">
       <h1>مستخرج ومطابق بيانات الشحنات</h1>
       <span class="badge" id="engineBadge">Model: gemini-3.5-flash-lite • Background AI</span>
+    </div>
+
+    <div class="card" style="padding:12px 16px;">
+      <div class="row" style="margin-top:0;">
+        <input type="text" id="apiKeyInput" placeholder="الصق مفتاح Gemini API (AIza...) هنا للتشغيل الفوري..." autocomplete="off" />
+        <button type="button" class="btn btn-primary" id="saveKeyBtn">حفظ المفتاح</button>
+        <button type="button" class="btn btn-secondary" id="clearKeyBtn">مسح المفتاح</button>
+      </div>
+      <div class="muted" id="keyStatus" style="margin-top:6px;"></div>
     </div>
 
     <div class="tabs">
@@ -474,9 +484,10 @@
   </div>
 
   <script>
-    // إعدادات الخلفية (المفتاح مخفي تماماً عن الواجهة)
+    // إعدادات الخلفية (اختياري وضع مفتاح ثابت هنا، أو لصقه في الخانة العلوية)
     const BACKGROUND_AI_CONFIG = Object.freeze({
-      apiKey: "", // ضع مفتاح AIza هنا في الخلفية فقط
+      apiKey: "",
+      storageKey: "shipment_extractor_gemini_key_v1",
       model: "gemini-3.5-flash-lite",
       concurrency: 6,
       maxImageDim: 800,
@@ -485,11 +496,49 @@
       previewLimit: 200
     });
 
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const keyStatus = document.getElementById("keyStatus");
     const reportDate = document.getElementById("reportDate");
     const errorBox = document.getElementById("errorBox");
     const noteBox = document.getElementById("noteBox");
 
     reportDate.value = new Date().toISOString().slice(0, 10);
+
+    function getActiveApiKey() {
+      return (apiKeyInput.value || BACKGROUND_AI_CONFIG.apiKey || "").trim();
+    }
+
+    function updateKeyStatus() {
+      const key = getActiveApiKey();
+      if (key) {
+        keyStatus.textContent = `جاهز للعمل في الخلفية (${key.slice(0, 6)}...${key.slice(-4)}) — بدون قفل أو باسورد.`;
+      } else if (typeof window.proxyCallGemini === "function") {
+        keyStatus.textContent = "سيستخدم Proxy المتاح إن لم تضع مفتاح AIza.";
+      } else {
+        keyStatus.textContent = "الصق مفتاح Gemini API (AIza...) في الخانة واضغط حفظ المفتاح.";
+      }
+    }
+
+    const storedKey = localStorage.getItem(BACKGROUND_AI_CONFIG.storageKey) || "";
+    apiKeyInput.value = storedKey || BACKGROUND_AI_CONFIG.apiKey || "";
+    updateKeyStatus();
+
+    document.getElementById("saveKeyBtn").addEventListener("click", () => {
+      clearMessages();
+      const val = apiKeyInput.value.trim();
+      if (!val) return showError("اكتب مفتاح Gemini API أولاً.");
+      localStorage.setItem(BACKGROUND_AI_CONFIG.storageKey, val);
+      updateKeyStatus();
+      showNote("تم حفظ المفتاح محلياً للجلسات القادمة.");
+    });
+
+    document.getElementById("clearKeyBtn").addEventListener("click", () => {
+      clearMessages();
+      localStorage.removeItem(BACKGROUND_AI_CONFIG.storageKey);
+      apiKeyInput.value = BACKGROUND_AI_CONFIG.apiKey || "";
+      updateKeyStatus();
+      showNote("تم مسح المفتاح المحفوظ.");
+    });
 
     function setPill(id, state, text) {
       const el = document.getElementById(id);
@@ -566,7 +615,7 @@
     }
 
     async function callGeminiBackground(parts) {
-      const key = (BACKGROUND_AI_CONFIG.apiKey || "").trim();
+      const key = getActiveApiKey();
       if (key) {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${BACKGROUND_AI_CONFIG.model}:generateContent?key=${encodeURIComponent(key)}`;
         const res = await fetch(endpoint, {
@@ -587,7 +636,7 @@
         return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
       }
 
-      throw new Error("أضف مفتاح Gemini (يبدأ بـ AIza) في BACKGROUND_AI_CONFIG.apiKey داخل الكود.");
+      throw new Error("أضف مفتاح Gemini (يبدأ بـ AIza) في الخانة العلوية أو في BACKGROUND_AI_CONFIG.apiKey.");
     }
 
     async function callGeminiWithRetry(parts) {
@@ -606,7 +655,6 @@
       throw lastError;
     }
 
-    // تبويبات التنقل
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -618,7 +666,6 @@
     function openTab(id) { document.querySelector(`.tab-btn[data-tab="${id}"]`).click(); }
     document.getElementById("goTab2Btn").addEventListener("click", () => openTab("tab2"));
 
-    // حالة FM
     let fmFiles = [];
     let fmRowsByFile = [];
     let fmRows = [];
@@ -733,7 +780,6 @@
     async function extractFmIndices(indices) {
       if (!fmFiles.length) return showError("اختر صور FM أولاً.");
       if (activeExtractJob) {
-        // أضف الدفعة الجديدة إلى الطابور الجاري في الخلفية
         activeExtractJob.queue.push(...indices);
         activeExtractJob.total += indices.length;
         return;
