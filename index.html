@@ -402,6 +402,26 @@
       return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     }
 
+    function normalizeSellerName(name) {
+      return String(name ?? "")
+        .replace(/[\u064B-\u065F\u0670]/g, "")
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/ى/g, "ي")
+        .replace(/\b(ش|شارع|متفرع|من|محور|الدور|عماره|عمارة|برج|ناصيه|ناصية|امام|بجوار|فوق|محل)\b/gi, " ")
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    function cleanRouteValue(route) {
+      const r = String(route ?? "").trim();
+      if (!r) return "";
+      if (/^(ش|شارع|متفرع|الدور|عماره|عمارة|برج|ناصيه|ناصية|امام|بجوار|فوق)\b/i.test(r)) return "";
+      return r.length > 60 ? r.slice(0, 60).trim() : r;
+    }
+
     function fileToBase64(file, maxDim = 1280, quality = 0.82) {
       return new Promise((resolve, reject) => {
         const img = new Image();
@@ -517,7 +537,8 @@
       fmRows.forEach(r => {
         const c = Number(r.shipmentCount || 0);
         sum += c;
-        lines.push(`${r.sellerName ?? ""}\t${r.route ?? r.zone ?? ""}\t${c}`);
+        const route = cleanRouteValue(r.route ?? r.zone ?? "");
+        lines.push(`${r.sellerName ?? ""}\t${route}\t${c}`);
       });
       fmTextView.textContent = lines.join("\n");
       fmSummary.textContent = `إجمالي FM: ${sum}`;
@@ -545,7 +566,7 @@
             const file = fmFiles[globalIdx];
             try {
               const img = await fileToBase64(file);
-              const prompt = `Extract shipment summary rows from this FM image. Copy the exact route/line name shown in the image into "route" (do NOT include seller street addresses). Return ONLY JSON array of {"sellerName":string,"route":string,"shipmentCount":number}.`;
+              const prompt = `Extract shipment summary rows from this FM image. Put ONLY the route/line name (like "Al Rehab - Car 1", "Mohandsien - Car 3") in "route". NEVER put street addresses or building numbers in "route" or "sellerName". If no route is shown, use "". Return ONLY JSON array of {"sellerName":string,"route":string,"shipmentCount":number}.`;
               const parsed = await callGeminiWithRetry(
                 [{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }],
                 apiKey
@@ -730,6 +751,49 @@
     let finalRows = [];
     let finalShowText = false;
 
+    function buildDeterministicMatch(fmList, actualList, dateVal) {
+      const actualMap = new Map();
+      for (const a of actualList) {
+        const key = normalizeSellerName(a.sellerName);
+        if (!key) continue;
+        const prev = actualMap.get(key) || 0;
+        actualMap.set(key, prev + Number(a.actualCount || 0));
+      }
+
+      const fmGrouped = new Map();
+      for (const r of fmList) {
+        const seller = String(r.sellerName ?? "").trim();
+        const key = normalizeSellerName(seller);
+        if (!key) continue;
+        const route = cleanRouteValue(r.route ?? r.zone ?? "");
+        const cnt = Number(r.shipmentCount || 0);
+        if (!fmGrouped.has(key)) {
+          fmGrouped.set(key, { date: dateVal, sellerSentByFM: seller, countOfShipments: 0, route });
+        }
+        const entry = fmGrouped.get(key);
+        entry.countOfShipments += cnt;
+        if (!entry.route && route) entry.route = route;
+      }
+
+      const matched = [];
+      const unmatchedFm = [];
+      for (const [key, entry] of fmGrouped.entries()) {
+        if (actualMap.has(key)) {
+          const actual = actualMap.get(key);
+          matched.push({
+            ...entry,
+            actualNuShipments: actual,
+            variance: actual - entry.countOfShipments
+          });
+          actualMap.delete(key);
+        } else {
+          unmatchedFm.push({ key, entry });
+        }
+      }
+
+      return { matched, unmatchedFm, remainingActual: Array.from(actualMap.entries()) };
+    }
+
     async function runReconcile() {
       clearMessages();
       persistKey(false);
@@ -742,35 +806,47 @@
       }
 
       const dateVal = reportDate.value || new Date().toISOString().slice(0, 10);
-      const prompt = `
-You are a shipment reconciliation assistant.
-Match FM requested sellers (with their route/line names from images) against Actual received sheet/pivot rows.
-Strict rules:
-1. "route": Use ONLY the exact route/line name found in FM_DATA for that seller. Do NOT write seller addresses or regions not in FM_DATA. If the seller has NO route in FM_DATA, set "route" to "" (empty string).
-2. If a seller was requested by FM and NOT present in ACTUAL_DATA (not collected), set "actualNuShipments" to 0.
-3. "variance" = actualNuShipments - countOfShipments.
-4. Return ONLY a JSON array of objects with exact keys:
-   - "date": "${dateVal}"
-   - "sellerSentByFM": string
-   - "countOfShipments": number
-   - "route": string
-   - "actualNuShipments": number
-   - "variance": number
-
-FM_DATA: ${JSON.stringify(fmRows)}
-ACTUAL_DATA: ${JSON.stringify(actualRows)}
-`.trim();
+      const { matched, unmatchedFm, remainingActual } = buildDeterministicMatch(fmRows, actualRows, dateVal);
 
       const btn = document.getElementById("reconcileBtn");
       const btn2 = document.getElementById("runReconcileBtn");
       btn.disabled = btn2.disabled = true;
       btn.textContent = "جاري المطابقة...";
+
       try {
-        const parsed = await callGeminiWithRetry([{ text: prompt }], apiKey);
-        finalRows = Array.isArray(parsed) ? parsed : [];
+        let aiRows = [];
+        if (unmatchedFm.length) {
+          const prompt = `
+Match remaining FM sellers against REMAINING_ACTUAL sellers (fuzzy/typo/Arabic-English matching).
+Strict rules:
+1. "route": Use ONLY the exact route from FM_REMAINING (or "" if empty). Never invent addresses.
+2. If no match in REMAINING_ACTUAL, set "actualNuShipments" to 0.
+3. "variance" = actualNuShipments - countOfShipments.
+4. Return ONLY JSON array of {"date":"${dateVal}","sellerSentByFM":string,"countOfShipments":number,"route":string,"actualNuShipments":number,"variance":number}.
+
+FM_REMAINING: ${JSON.stringify(unmatchedFm.map(u => u.entry))}
+REMAINING_ACTUAL: ${JSON.stringify(remainingActual.map(([sellerName, actualCount]) => ({ sellerName, actualCount })))}
+`.trim();
+          const parsed = await callGeminiWithRetry([{ text: prompt }], apiKey);
+          if (Array.isArray(parsed)) aiRows = parsed;
+        }
+
+        finalRows = [...matched, ...aiRows].map(r => {
+          const cnt = Number(r.countOfShipments ?? 0);
+          const actual = r.actualNuShipments === "" || r.actualNuShipments === undefined ? 0 : Number(r.actualNuShipments);
+          return {
+            date: r.date || dateVal,
+            sellerSentByFM: r.sellerSentByFM ?? "",
+            countOfShipments: cnt,
+            route: cleanRouteValue(r.route ?? ""),
+            actualNuShipments: actual,
+            variance: actual - cnt
+          };
+        });
+
         renderFinal();
         openTab("tab3");
-        showNote(`تم إنشاء الجدول النهائي (${finalRows.length} صف).`);
+        showNote(`تم إنشاء الجدول النهائي (${finalRows.length} صف — مطابقة مباشرة: ${matched.length}، بالـ AI: ${aiRows.length}).`);
       } catch (e) {
         showError("خطأ في المطابقة: " + e.message);
       } finally {
@@ -788,9 +864,9 @@ ACTUAL_DATA: ${JSON.stringify(actualRows)}
         const d = r.date || reportDate.value;
         const seller = r.sellerSentByFM ?? "";
         const cnt = Number(r.countOfShipments ?? 0);
-        const route = r.route ?? "";
+        const route = cleanRouteValue(r.route ?? "");
         const actual = r.actualNuShipments === "" || r.actualNuShipments === undefined ? 0 : Number(r.actualNuShipments);
-        const variance = r.variance !== undefined && r.variance !== "" ? Number(r.variance) : (actual - cnt);
+        const variance = actual - cnt;
 
         lines.push(`${d}\t${seller}\t${cnt}\t${route}\t${actual}\t${variance}`);
         const tr = document.createElement("tr");
