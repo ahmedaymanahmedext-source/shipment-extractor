@@ -105,6 +105,7 @@
     .pill.waiting { background: var(--wait-bg); color: var(--wait-text); border-color: #cbd5e1; }
     .pill.working { background: var(--work-bg); color: var(--work-text); border-color: #fed7aa; }
     .pill.done { background: var(--ok-bg); color: var(--ok-text); border-color: #bbf7d0; }
+    .pill.error { background: var(--error-bg); color: var(--error-text); border-color: #fecaca; }
     .dropzone {
       border: 2px dashed #cbd5e1;
       border-radius: 12px;
@@ -133,14 +134,14 @@
       flex-wrap: wrap;
       margin-top: 10px;
     }
-    input[type="password"], input[type="text"], input[type="date"], textarea {
+    input[type="text"], input[type="date"], textarea {
       padding: 9px 12px;
       border: 1px solid var(--border);
       border-radius: 10px;
       font-size: 13px;
       font-family: inherit;
     }
-    input[type="password"], input[type="text"] { flex: 1; min-width: 190px; }
+    input[type="text"] { flex: 1; min-width: 240px; }
     textarea { width: 100%; min-height: 120px; resize: vertical; }
     .thumbs {
       display: flex;
@@ -252,16 +253,14 @@
   <div class="container">
     <div class="header">
       <h1>مستخرج ومطابق بيانات الشحنات</h1>
-      <span class="badge">Model: gemini-3.5-flash-lite • Dual Live Dashboard</span>
+      <span class="badge">Model: gemini-3.5-flash-lite • Fixed Direct AI</span>
     </div>
 
     <div class="card" style="padding:12px 16px;">
       <div class="row" style="margin-top:0;">
-        <input type="password" id="apiKeyInput" placeholder="Gemini API Key اختياري (الـ AI الثابت مفعّل تلقائياً)..." autocomplete="off" />
-        <input type="password" id="passcodeInput" placeholder="باسورد القفل (اختياري)..." autocomplete="off" style="max-width:210px;" />
-        <button type="button" class="btn btn-secondary" id="lockKeyBtn">قفل / حفظ بباسورد</button>
-        <button type="button" class="btn btn-primary" id="unlockKeyBtn">فك القفل</button>
-        <button type="button" class="btn btn-secondary" id="clearKeyBtn">مسح المفتاح</button>
+        <input type="text" id="apiKeyInput" placeholder="Gemini API Key (اختياري لو عدّلت FIXED_API_KEY في الكود)..." autocomplete="off" />
+        <button type="button" class="btn btn-secondary" id="copyKeyBtn">نسخ المفتاح</button>
+        <button type="button" class="btn btn-secondary" id="resetFixedKeyBtn">استعادة الثابت</button>
         <label style="display:flex;align-items:center;gap:6px;">
           <span class="muted">التاريخ:</span>
           <input type="date" id="reportDate" />
@@ -290,7 +289,7 @@
           </div>
           <div class="row">
             <label style="display:flex;align-items:center;gap:6px;">
-              <input type="checkbox" id="fmAutoExtract" checked />
+              <input type="checkbox" id="fmAutoExtract" />
               <span>استخراج تلقائي بعد الرفع</span>
             </label>
             <button type="button" class="btn btn-secondary" id="fmClearBtn" style="margin-right:auto;">مسح</button>
@@ -473,17 +472,15 @@
     <div id="noteBox" class="status-note"></div>
   </div>
 
-  <script src="./proxy-bridge.js"></script>
   <script>
+    // ضع مفتاح Gemini API الثابت هنا (يبدأ بـ AIza) - بدون قفل أو باسورد
+    const FIXED_API_KEY = "";
     const MODEL_ID = "gemini-3.5-flash-lite";
-    const KEY_STORAGE = "gemini_api_key_shipment_extractor";
-    const LOCK_STORAGE = "gemini_api_key_locked_v1";
     const EFFECTIVE_CONCURRENCY = 3;
-    const RETRY_DELAYS_MS = [1000, 2500, 5000, 9000];
+    const RETRY_DELAYS_MS = [1000, 2500, 5000];
     const PREVIEW_LIMIT = 200;
 
     const apiKeyInput = document.getElementById("apiKeyInput");
-    const passcodeInput = document.getElementById("passcodeInput");
     const keyStatus = document.getElementById("keyStatus");
     const reportDate = document.getElementById("reportDate");
     const errorBox = document.getElementById("errorBox");
@@ -502,93 +499,41 @@
     }
 
     function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-    function yieldToBrowser() { return new Promise(resolve => setTimeout(resolve, 0)); }
 
-    function xorCipher(str, pass) {
-      const bytes = new TextEncoder().encode(str);
-      const pBytes = new TextEncoder().encode(pass || "default");
-      const out = new Uint8Array(bytes.length);
-      for (let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ pBytes[i % pBytes.length];
-      return btoa(String.fromCharCode(...out));
+    function getActiveApiKey() {
+      return (apiKeyInput.value || FIXED_API_KEY || "").trim();
     }
-    function xorDecipher(b64, pass) {
-      const raw = atob(b64);
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      const pBytes = new TextEncoder().encode(pass || "default");
-      const out = new Uint8Array(bytes.length);
-      for (let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ pBytes[i % pBytes.length];
-      return new TextDecoder().decode(out);
-    }
-    function packSecret(key, pass) {
-      const payload = JSON.stringify({ k: key, chk: pass.length + ":" + key.slice(-4) });
-      return xorCipher(payload, pass);
-    }
-    function unpackSecret(cipherText, pass) {
-      const raw = xorDecipher(cipherText, pass);
-      const obj = JSON.parse(raw);
-      if (!obj || typeof obj.k !== "string" || obj.chk !== pass.length + ":" + obj.k.slice(-4)) {
-        throw new Error("bad_pass");
+
+    function updateKeyStatus() {
+      const key = getActiveApiKey();
+      if (key) {
+        keyStatus.textContent = `الـ AI الثابت جاهز (${key.slice(0, 6)}...${key.slice(-4)}) — بدون قفل أو باسورد.`;
+      } else if (typeof window.proxyCallGemini === "function") {
+        keyStatus.textContent = "لا يوجد مفتاح ثابت مضبوط — سيحاول استخدام Proxy إن كان متاحاً، أو ضع مفتاح AIza في الخانة/الكود.";
+      } else {
+        keyStatus.textContent = "ضع مفتاح Gemini API (يبدأ بـ AIza) في الخانة أو في FIXED_API_KEY داخل الكود.";
       }
-      return obj.k;
     }
 
-    document.getElementById("lockKeyBtn").addEventListener("click", () => {
+    apiKeyInput.value = FIXED_API_KEY;
+    updateKeyStatus();
+
+    apiKeyInput.addEventListener("input", updateKeyStatus);
+
+    document.getElementById("copyKeyBtn").addEventListener("click", async () => {
       clearMessages();
-      const k = apiKeyInput.value.trim();
-      const pass = passcodeInput.value.trim();
-      if (!k) return showError("اكتب Gemini API Key أولاً قبل القفل.");
-      if (!pass) {
-        localStorage.setItem(KEY_STORAGE, k);
-        keyStatus.textContent = "تم حفظ المفتاح اليدوي محلياً — الـ AI الثابت مفعّل.";
-        return;
-      }
-      localStorage.setItem(LOCK_STORAGE, packSecret(k, pass));
-      localStorage.removeItem(KEY_STORAGE);
-      apiKeyInput.value = "";
-      passcodeInput.value = "";
-      keyStatus.textContent = "تم قفل المفتاح اليدوي بباسورد — الـ AI الثابت لا يزال مفعّلاً.";
+      const key = getActiveApiKey();
+      if (!key) return showError("لا يوجد مفتاح لنسخه.");
+      await navigator.clipboard.writeText(key);
+      showNote("تم نسخ المفتاح.");
     });
 
-    document.getElementById("unlockKeyBtn").addEventListener("click", () => {
+    document.getElementById("resetFixedKeyBtn").addEventListener("click", () => {
       clearMessages();
-      const pass = passcodeInput.value.trim();
-      const locked = localStorage.getItem(LOCK_STORAGE);
-      if (!locked) return showError("لا يوجد مفتاح يدوي مقفول على هذا المتصفح.");
-      if (!pass) return showError("اكتب الباسورد أولاً.");
-      try {
-        apiKeyInput.value = unpackSecret(locked, pass);
-        keyStatus.textContent = "تم فك قفل المفتاح اليدوي لهذه الجلسة — الـ AI الثابت مفعّل.";
-      } catch {
-        showError("الباسورد غير صحيح أو المفتاح تالف — أعد إدخال المفتاح وقفله من جديد.");
-      }
+      apiKeyInput.value = FIXED_API_KEY;
+      updateKeyStatus();
+      showNote("تمت استعادة المفتاح الثابت.");
     });
-
-    document.getElementById("clearKeyBtn").addEventListener("click", () => {
-      localStorage.removeItem(KEY_STORAGE);
-      localStorage.removeItem(LOCK_STORAGE);
-      apiKeyInput.value = "";
-      passcodeInput.value = "";
-      keyStatus.textContent = "تم مسح المفتاح اليدوي المحلي — الـ AI الثابت لا يزال مفعّلاً.";
-    });
-
-    function getApiKey() {
-      return apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
-    }
-
-    function hasLockedAiProxy() {
-      return typeof window.proxyCallGemini === "function";
-    }
-
-    const savedPlainKey = localStorage.getItem(KEY_STORAGE) || "";
-    if (savedPlainKey) {
-      apiKeyInput.value = savedPlainKey;
-      keyStatus.textContent = "المفتاح اليدوي محفوظ + الـ AI الثابت مفعّل.";
-    } else if (localStorage.getItem(LOCK_STORAGE)) {
-      keyStatus.textContent = "المفتاح اليدوي مقفول بباسورد + الـ AI الثابت مفعّل.";
-    } else {
-      keyStatus.textContent = "الـ AI الثابت مفعّل تلقائياً (المفتاح اليدوي اختياري).";
-    }
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -650,34 +595,52 @@
       });
     }
 
-    async function callGemini(parts, apiKey) {
-      if (hasLockedAiProxy()) {
-        const data = await window.proxyCallGemini(parts, MODEL_ID);
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
-        return JSON.parse(raw.replace(/```json|```/g, "").trim());
+    function parseJsonLoose(rawText) {
+      const cleaned = String(rawText ?? "").replace(/```json|```/g, "").trim();
+      try {
+        return JSON.parse(cleaned);
+      } catch {
+        const match = cleaned.match(/(\[[\s\S]*\]|\{[\s\S]*\})/);
+        if (!match) throw new Error("رد Gemini ليس JSON صالحاً.");
+        return JSON.parse(match[1]);
       }
-
-      if (!apiKey) throw new Error("أدخل أو فك قفل Gemini API Key أولاً.");
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json" }
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
-      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
-      return JSON.parse(raw.replace(/```json|```/g, "").trim());
     }
 
-    async function callGeminiWithRetry(parts, apiKey) {
+    async function callGemini(parts) {
+      const apiKey = getActiveApiKey();
+
+      if (apiKey) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { temperature: 0, responseMimeType: "application/json" }
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        }
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        return parseJsonLoose(raw);
+      }
+
+      if (typeof window.proxyCallGemini === "function") {
+        const data = await window.proxyCallGemini(parts, MODEL_ID);
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        return parseJsonLoose(raw);
+      }
+
+      throw new Error("أضف مفتاح Gemini API (يبدأ بـ AIza) في FIXED_API_KEY أو في خانة المفتاح.");
+    }
+
+    async function callGeminiWithRetry(parts) {
       let lastError;
       for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
         try {
-          return await callGemini(parts, apiKey);
+          return await callGemini(parts);
         } catch (err) {
           lastError = err;
           const msg = String(err?.message || "");
@@ -720,8 +683,7 @@
       failedFileIndices = [];
       updateRetryFailedBtn();
       fmCount.textContent = `${fmFiles.length} صورة`;
-      setPill("fmUploadStatus", "working", "Working");
-      setPill("fmDashStatus", "working", "Working");
+      setPill("fmUploadStatus", "waiting", "Ready");
       fmThumbs.innerHTML = "";
       fmFiles.forEach(f => {
         const d = document.createElement("div");
@@ -743,6 +705,7 @@
       setPill("fmUploadStatus", "waiting", "Waiting");
       setPill("fmDashStatus", "waiting", "Waiting");
       renderFm();
+      clearMessages();
       if (typeof syncDualDashboards === "function") syncDualDashboards(false);
     });
 
@@ -778,11 +741,34 @@
       document.getElementById("fmRoutesCount").textContent = String(routes.size);
     }
 
+    function rebuildFmRows() {
+      const map = new Map();
+      fmRowsByFile.forEach(list => {
+        if (!Array.isArray(list)) return;
+        list.forEach(item => {
+          const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
+          const route = cleanRouteValue(item?.route ?? item?.zone ?? "");
+          const count = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
+          if (!sellerName && !count) return;
+          const key = `${sellerName.toLowerCase()}||${route.toLowerCase()}`;
+          const prev = map.get(key);
+          if (prev) {
+            prev.shipmentCount += count;
+          } else {
+            map.set(key, { sellerName, route, shipmentCount: count });
+          }
+        });
+      });
+      fmRows = Array.from(map.values());
+      renderFm();
+    }
+
     async function extractFmIndices(indices) {
       clearMessages();
-      const apiKey = getApiKey();
-      if (!apiKey && !hasLockedAiProxy()) return showError("أدخل أو فك قفل Gemini API Key أولاً.");
       if (!fmFiles.length) return showError("اختر صور FM أولاً.");
+      if (!getActiveApiKey() && typeof window.proxyCallGemini !== "function") {
+        return showError("أضف مفتاح Gemini API (يبدأ بـ AIza) في FIXED_API_KEY أو في الخانة العلوية.");
+      }
 
       const btn = document.getElementById("fmExtractBtn");
       btn.disabled = true;
@@ -810,7 +796,7 @@
             const parsed = await callGeminiWithRetry([
               { text: prompt },
               { inlineData: { mimeType: img.mimeType, data: img.data } }
-            ], apiKey);
+            ]);
             fmRowsByFile[idx] = Array.isArray(parsed) ? parsed : [];
           } catch (err) {
             nextFailed.add(idx);
@@ -818,39 +804,51 @@
           } finally {
             done++;
             fmCount.textContent = `${fmFiles.length} صورة (${done}/${indices.length})`;
-            await yieldToBrowser();
           }
         }
       }
 
-      await Promise.all(Array.from({ length: Math.min(EFFECTIVE_CONCURRENCY, queue.length) }, worker));
+      try {
+        const workers = Array.from({ length: Math.min(EFFECTIVE_CONCURRENCY, queue.length) }, worker);
+        await Promise.all(workers);
+        failedFileIndices = Array.from(nextFailed);
+        updateRetryFailedBtn();
+        rebuildFmRows();
+        fmCount.textContent = `${fmFiles.length} صورة`;
 
-      failedFileIndices = Array.from(nextFailed).sort((a, b) => a - b);
-      updateRetryFailedBtn();
-
-      fmRows = fmRowsByFile.flatMap(list => Array.isArray(list) ? list : []);
-      renderFm();
-      if (typeof syncDualDashboards === "function") syncDualDashboards(false);
-
-      btn.disabled = false;
-      fmCount.textContent = `${fmFiles.length} صورة`;
-
-      if (errors.length) {
-        setPill("fmUploadStatus", "waiting", "Partial");
-        setPill("fmDashStatus", fmRows.length ? "done" : "waiting", fmRows.length ? "Done" : "Waiting");
-        showError(errors.join("\n"));
-      } else {
-        setPill("fmUploadStatus", "done", "Done");
-        setPill("fmDashStatus", "done", "Done");
-        showNote(`تم استخراج ${fmRows.length} صف من ${fmFiles.length} صورة.`);
+        if (errors.length) {
+          setPill("fmUploadStatus", "error", "Failed");
+          setPill("fmDashStatus", fmRows.length ? "done" : "error", fmRows.length ? "Partial" : "Error");
+          showError(errors.join("\n"));
+        } else {
+          setPill("fmUploadStatus", "done", "Done");
+          setPill("fmDashStatus", "done", "Done");
+          showNote(`تم استخراج ${fmRows.length} صف من FM.`);
+        }
+      } finally {
+        btn.disabled = false;
+        updateRetryFailedBtn();
       }
     }
 
     document.getElementById("fmExtractBtn").addEventListener("click", () => {
+      if (!fmFiles.length) return showError("اختر صور FM أولاً.");
       extractFmIndices(fmFiles.map((_, idx) => idx));
     });
+
     fmRetryFailedBtn.addEventListener("click", () => {
-      if (failedFileIndices.length) extractFmIndices([...failedFileIndices]);
+      if (!failedFileIndices.length) return;
+      extractFmIndices([...failedFileIndices]);
+    });
+
+    document.getElementById("fmCopyBtn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText(fmToTsv());
+      showNote("تم نسخ جدول FM.");
+    });
+
+    document.getElementById("toggleFmTextBtn").addEventListener("click", () => {
+      const box = document.getElementById("fmTextView");
+      box.style.display = box.style.display === "none" ? "block" : "none";
     });
   </script>
 </body>
