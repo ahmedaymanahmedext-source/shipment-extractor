@@ -1,87 +1,111 @@
-(() => {
-  const LOCKED_PROXY_URL =
-    "https://script.google.com/a/macros/jumia.com/s/AKfycbychjCOTI-leFLXT9x-hXmnDnkzH2_4XL408iOJg4GUc48Me073jxdFw1jVH0i-6qojqA/exec";
-  const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-  const RETRY_DELAYS = [1000, 2500, 5000, 9000];
+const TURBO_CONFIG = Object.freeze({
+  batchSize: 3,               // عدد الصور في الطلب الواحد (جرّب 2 لو الخط صغير)
+  initialConcurrency: 6,      // عدد العمال المتوازين في البداية
+  minConcurrency: 2,
+  maxConcurrency: 10,
+  maxImageDim: 640,
+  imageQuality: 0.5,
+  requestTimeoutMs: 18000,
+  retriesMs: [300, 800, 1600]
+});
 
-  const LEGACY_PROXY_KEYS = [
-    "shipment_extractor_proxy_url",
-    "proxyUrl",
-    "PROXY_URL",
-  ];
+async function compressImageFast(file) {
+  const maxDim = TURBO_CONFIG.maxImageDim;
+  const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
 
-  function cleanLegacyStorage() {
-    try {
-      for (const key of LEGACY_PROXY_KEYS) {
-        const val = localStorage.getItem(key) || "";
-        if (val.includes("AKfycbzrBCLBT2Qs") || val.includes("jumia.com")) {
-          localStorage.removeItem(key);
-        }
+  if (typeof createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(file);
+    const ratio = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * ratio));
+    const height = Math.max(1, Math.round(bitmap.height * ratio));
+
+    if (typeof OffscreenCanvas === "function") {
+      const off = new OffscreenCanvas(width, height);
+      const ctx = off.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+      const blob = await off.convertToBlob({ type: mime, quality: TURBO_CONFIG.imageQuality });
+      const buf = await blob.arrayBuffer();
+      let binary = "";
+      const bytes = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
       }
-    } catch (_) {}
+      return { mimeType: mime, data: btoa(binary) };
+    }
+    bitmap.close();
   }
 
-  cleanLegacyStorage();
+  return compressImageToBase64(file);
+}
 
-  // إبقاء مرجع الرابط للواجهة إن كان يُقرأ، مع منعه من تعطيل الـ AI
-  try {
-    window.PROXY_URL = LOCKED_PROXY_URL;
-  } catch (_) {}
+function chunkIndices(indices, size) {
+  const chunks = [];
+  for (let i = 0; i < indices.length; i += size) {
+    chunks.push(indices.slice(i, i + size));
+  }
+  return chunks;
+}
 
-  async function proxyCallGemini(parts, modelId) {
-    cleanLegacyStorage();
+async function extractFmBatchTurbo(indices, runRequestWithRetry) {
+  let concurrency = TURBO_CONFIG.initialConcurrency;
+  let rateLimitHits = 0;
+  const chunks = chunkIndices(indices, TURBO_CONFIG.batchSize);
+  let cursor = 0;
 
-    const model = modelId || window.MODEL_ID || DEFAULT_MODEL;
-    const payload = JSON.stringify({
-      model,
-      contents: [{ parts }],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: "application/json",
-      },
-    });
+  const prompt = [
+    "Extract FM rows from EACH image in order.",
+    'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}], ...].',
+    "Short route only, 0 if unreadable."
+  ].join("\n");
 
-    let lastError = null;
+  async function worker() {
+    while (cursor < chunks.length) {
+      const batch = chunks[cursor++];
+      const parts = [{ text: prompt }];
+      const validItems = [];
 
-    for (let attempt = 0; attempt <= RETRY_DELAYS.length; attempt++) {
+      for (const idx of batch) {
+        const file = fmFiles[idx];
+        if (!file) continue;
+        const img = await compressImageFast(file);
+        parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+        validItems.push(idx);
+      }
+      if (!validItems.length) continue;
+
       try {
-        const res = await fetch(LOCKED_PROXY_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: payload,
-        });
-
-        const text = await res.text();
-        let data = {};
-        try {
-          data = text ? JSON.parse(text) : {};
-        } catch (_) {
-          throw new Error(text || `HTTP ${res.status}`);
+        const parsed = await runRequestWithRetry(parts);
+        if (Array.isArray(parsed) && parsed.length === validItems.length && Array.isArray(parsed[0])) {
+          validItems.forEach((idx, i) => {
+            fmRowsByFile[idx] = Array.isArray(parsed[i]) ? parsed[i] : [];
+            failedFileIndices = failedFileIndices.filter(x => x !== idx);
+          });
+        } else {
+          // fallback: لو رجّع مصفوفة مسطحة لملف واحد
+          fmRowsByFile[validItems[0]] = Array.isArray(parsed) ? parsed : [];
         }
-
-        if (!res.ok || data.error) {
-          const msg =
-            (data.error && data.error.message) ||
-            data.error ||
-            `HTTP ${res.status}`;
-          throw new Error(msg);
-        }
-
-        return data;
+        rebuildFmRows(true);
       } catch (err) {
-        lastError = err;
-        if (attempt < RETRY_DELAYS.length) {
-          await new Promise((r) => setTimeout(r, RETRY_DELAYS[attempt]));
+        const msg = String(err?.message || "");
+        if (/429|503|rate|quota|overloaded/i.test(msg)) {
+          rateLimitHits++;
+          concurrency = Math.max(TURBO_CONFIG.minConcurrency, concurrency - 2);
+          await sleep(600);
         }
+        validItems.forEach(idx => {
+          if (!failedFileIndices.includes(idx)) failedFileIndices.push(idx);
+        });
       }
     }
-
-    throw lastError || new Error("AI proxy unavailable");
   }
 
-  Object.defineProperty(window, "proxyCallGemini", {
-    value: proxyCallGemini,
-    writable: false,
-    configurable: false,
-  });
-})();
+  const workers = Array.from(
+    { length: Math.min(concurrency, Math.max(1, chunks.length)) },
+    worker
+  );
+  await Promise.all(workers);
+  updateRetryFailedBtn();
+  rebuildFmRows(false);
+  return { rateLimitHits };
+}
