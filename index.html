@@ -124,6 +124,8 @@
       gap: 10px;
       flex-wrap: wrap;
       margin-top: 14px;
+      max-height: 240px;
+      overflow-y: auto;
     }
     .thumb {
       position: relative;
@@ -197,9 +199,9 @@
         <h2>صور الشحنات</h2>
         <div id="dropzone" class="dropzone">
           <p style="margin:0 0 8px;font-weight:600;">اسحب الصور وأفلتها هنا</p>
-          <p class="muted" style="margin:0 0 12px;">JPG, PNG, WEBP — حتى 10 MB للصورة (حد أقصى 10 صور)</p>
+          <p class="muted" style="margin:0 0 12px;">JPG, PNG, WEBP — بدون حد أقصى لعدد الصور</p>
           <button type="button" class="btn btn-secondary" id="pickBtn">اختيار الصور</button>
-          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple hidden />
+          <input type="file" id="fileInput" accept="image/*" multiple hidden />
         </div>
 
         <div class="row">
@@ -208,7 +210,7 @@
             <span>استخراج تلقائي بعد الرفع</span>
           </label>
           <button type="button" class="btn btn-secondary" id="clearBtn" style="margin-right:auto;">مسح الكل</button>
-          <span class="muted" id="countLabel">0 / 10 صور</span>
+          <span class="muted" id="countLabel">0 صورة</span>
         </div>
 
         <div id="thumbs" class="thumbs"></div>
@@ -216,7 +218,7 @@
         <button type="button" class="btn btn-primary" id="extractBtn">استخراج البيانات</button>
 
         <div class="row">
-          <input type="password" id="apiKeyInput" placeholder="أدخل Gemini API Key هنا..." />
+          <input type="password" id="apiKeyInput" placeholder="أدخل Gemini API Key هنا..." autocomplete="off" />
           <button type="button" class="btn btn-secondary" id="saveKeyBtn">حفظ المفتاح</button>
         </div>
         <div class="muted" id="keyStatus" style="margin-top:6px;"></div>
@@ -229,15 +231,14 @@
           <button type="button" class="btn btn-secondary" id="toggleViewBtn">تبديل العرض (نص / جدول)</button>
         </div>
 
-        <div id="textView" class="output-box">Shipment Count | Zone | Seller Name | Total</div>
+        <div id="textView" class="output-box">Seller Name	Zone	Shipment Count</div>
         <div id="tableView" style="display:none;overflow-x:auto;">
           <table>
             <thead>
               <tr>
-                <th>Shipment Count</th>
-                <th>Zone</th>
                 <th>Seller Name</th>
-                <th>Total</th>
+                <th>Zone</th>
+                <th>Shipment Count</th>
               </tr>
             </thead>
             <tbody id="tableBody"></tbody>
@@ -253,6 +254,7 @@
   <script>
     const MODEL_ID = "gemini-3.5-flash-lite";
     const STORAGE_KEY = "gemini_api_key_shipment_extractor";
+    const CONCURRENCY = 5;
 
     const fileInput = document.getElementById("fileInput");
     const pickBtn = document.getElementById("pickBtn");
@@ -277,22 +279,26 @@
     let rowsData = [];
     let showTable = false;
 
-    const savedKey = localStorage.getItem(STORAGE_KEY) || "";
-    if (savedKey) {
-      apiKeyInput.value = savedKey;
-      keyStatus.textContent = "تم تحميل المفتاح المحفوظ محلياً.";
-    }
-
-    saveKeyBtn.addEventListener("click", () => {
+    function persistApiKey(showMessage = false) {
       const k = apiKeyInput.value.trim();
       if (!k) {
         localStorage.removeItem(STORAGE_KEY);
-        keyStatus.textContent = "تم مسح المفتاح.";
+        if (showMessage) keyStatus.textContent = "تم مسح المفتاح.";
         return;
       }
       localStorage.setItem(STORAGE_KEY, k);
-      keyStatus.textContent = "تم حفظ المفتاح بنجاح.";
-    });
+      if (showMessage) keyStatus.textContent = "تم حفظ المفتاح تلقائياً في المتصفح.";
+    }
+
+    const savedKey = localStorage.getItem(STORAGE_KEY) || "";
+    if (savedKey) {
+      apiKeyInput.value = savedKey;
+      keyStatus.textContent = "المفتاح محفوظ وجاهز (يبقى بعد الريفرش).";
+    }
+
+    saveKeyBtn.addEventListener("click", () => persistApiKey(true));
+    apiKeyInput.addEventListener("change", () => persistApiKey(true));
+    apiKeyInput.addEventListener("blur", () => persistApiKey(false));
 
     pickBtn.addEventListener("click", () => fileInput.click());
 
@@ -317,10 +323,8 @@
     });
 
     function handleFiles(fileList) {
-      const valid = Array.from(fileList).filter(f =>
-        ["image/jpeg", "image/png", "image/webp"].includes(f.type) && f.size <= 10 * 1024 * 1024
-      );
-      selectedFiles = [...selectedFiles, ...valid].slice(0, 10);
+      const valid = Array.from(fileList).filter(f => f.type.startsWith("image/"));
+      selectedFiles = [...selectedFiles, ...valid];
       renderThumbs();
       if (autoExtract.checked && selectedFiles.length > 0) {
         extractAll();
@@ -328,7 +332,7 @@
     }
 
     function renderThumbs() {
-      countLabel.textContent = `${selectedFiles.length} / 10 صور`;
+      countLabel.textContent = `${selectedFiles.length} صورة`;
       thumbs.innerHTML = "";
       selectedFiles.forEach(file => {
         const div = document.createElement("div");
@@ -370,27 +374,46 @@
       errorBox.textContent = "";
     }
 
-    function fileToBase64(file) {
+    function fileToOptimizedBase64(file, maxDim = 1600, quality = 0.85) {
       return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
+          const dataUrl = canvas.toDataURL(mime, quality);
+          resolve({ mimeType: mime, data: dataUrl.split(",")[1] });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error(`تعذر قراءة الصورة: ${file.name}`));
+        };
+        img.src = url;
       });
     }
 
     async function extractFromImage(file, apiKey) {
-      const base64Data = await fileToBase64(file);
+      const { mimeType, data: base64Data } = await fileToOptimizedBase64(file);
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       const prompt = `
 Extract shipment summary rows from this image.
 Return ONLY valid JSON array of objects, no markdown, no extra text.
 Each object must have keys:
-- "shipmentCount": number
-- "zone": string
 - "sellerName": string
-- "total": string or number
+- "zone": string
+- "shipmentCount": number
 `.trim();
 
       const res = await fetch(endpoint, {
@@ -400,11 +423,11 @@ Each object must have keys:
           contents: [{
             parts: [
               { text: prompt },
-              { inline_data: { mime_type: file.type, data: base64Data } }
+              { inline_data: { mime_type: mimeType, data: base64Data } }
             ]
           }],
           generationConfig: {
-            temperature: 0.1,
+            temperature: 0,
             responseMimeType: "application/json"
           }
         })
@@ -421,22 +444,29 @@ Each object must have keys:
       return Array.isArray(parsed) ? parsed : [parsed];
     }
 
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function renderResults() {
       tableBody.innerHTML = "";
       let totalCount = 0;
 
-      const lines = ["Shipment Count\tZone\tSeller Name\tTotal"];
+      const lines = ["Seller Name\tZone\tShipment Count"];
       rowsData.forEach(r => {
-        const count = Number(r.shipmentCount || 0);
-        const zone = String(r.zone ?? "");
         const seller = String(r.sellerName ?? "");
-        const total = String(r.total ?? "");
+        const zone = String(r.zone ?? "");
+        const count = Number(r.shipmentCount || 0);
         totalCount += count;
 
-        lines.push(`${count}\t${zone}\t${seller}\t${total}`);
+        lines.push(`${seller}\t${zone}\t${count}`);
 
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${count}</td><td>${zone}</td><td>${seller}</td><td>${total}</td>`;
+        tr.innerHTML = `<td>${escapeHtml(seller)}</td><td>${escapeHtml(zone)}</td><td>${escapeHtml(count)}</td>`;
         tableBody.appendChild(tr);
       });
 
@@ -446,6 +476,7 @@ Each object must have keys:
 
     async function extractAll() {
       hideError();
+      persistApiKey(false);
       const apiKey = apiKeyInput.value.trim() || localStorage.getItem(STORAGE_KEY) || "";
       if (!apiKey) {
         showError("من فضلك أدخل Gemini API Key أولاً.");
@@ -457,14 +488,29 @@ Each object must have keys:
       }
 
       extractBtn.disabled = true;
-      extractBtn.textContent = "جاري الاستخراج...";
-      rowsData = [];
+      const totalFiles = selectedFiles.length;
+      let completed = 0;
+      extractBtn.textContent = `جاري الاستخراج (0/${totalFiles})...`;
+
+      const resultsByIndex = new Array(totalFiles);
 
       try {
-        for (const file of selectedFiles) {
-          const rows = await extractFromImage(file, apiKey);
-          rowsData.push(...rows);
+        for (let i = 0; i < totalFiles; i += CONCURRENCY) {
+          const chunk = selectedFiles.slice(i, i + CONCURRENCY);
+          const chunkResults = await Promise.all(
+            chunk.map(async (file, idx) => {
+              const rows = await extractFromImage(file, apiKey);
+              completed += 1;
+              extractBtn.textContent = `جاري الاستخراج (${completed}/${totalFiles})...`;
+              return { index: i + idx, rows };
+            })
+          );
+          for (const item of chunkResults) {
+            resultsByIndex[item.index] = item.rows;
+          }
         }
+
+        rowsData = resultsByIndex.flat();
         renderResults();
       } catch (err) {
         showError(`خطأ: ${err.message}`);
