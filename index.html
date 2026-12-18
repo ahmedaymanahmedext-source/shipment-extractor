@@ -54,6 +54,7 @@
       gap: 8px;
       margin-bottom: 14px;
       flex-wrap: wrap;
+      align-items: center;
     }
     .tab-btn {
       border: 1px solid var(--border);
@@ -68,6 +69,16 @@
       background: var(--accent);
       color: #fff;
       border-color: var(--accent);
+    }
+    .date-box {
+      margin-right: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff;
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 10px;
     }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
@@ -134,14 +145,13 @@
       flex-wrap: wrap;
       margin-top: 10px;
     }
-    input[type="text"], input[type="date"], textarea {
+    input[type="date"], textarea {
       padding: 9px 12px;
       border: 1px solid var(--border);
       border-radius: 10px;
       font-size: 13px;
       font-family: inherit;
     }
-    input[type="text"] { flex: 1; min-width: 240px; }
     textarea { width: 100%; min-height: 120px; resize: vertical; }
     .thumbs {
       display: flex;
@@ -253,26 +263,17 @@
   <div class="container">
     <div class="header">
       <h1>مستخرج ومطابق بيانات الشحنات</h1>
-      <span class="badge">Model: gemini-3.5-flash-lite • Fixed Direct AI</span>
-    </div>
-
-    <div class="card" style="padding:12px 16px;">
-      <div class="row" style="margin-top:0;">
-        <input type="text" id="apiKeyInput" placeholder="Gemini API Key (اختياري لو عدّلت FIXED_API_KEY في الكود)..." autocomplete="off" />
-        <button type="button" class="btn btn-secondary" id="copyKeyBtn">نسخ المفتاح</button>
-        <button type="button" class="btn btn-secondary" id="resetFixedKeyBtn">استعادة الثابت</button>
-        <label style="display:flex;align-items:center;gap:6px;">
-          <span class="muted">التاريخ:</span>
-          <input type="date" id="reportDate" />
-        </label>
-      </div>
-      <div class="muted" id="keyStatus" style="margin-top:6px;"></div>
+      <span class="badge" id="engineBadge">Model: gemini-3.5-flash-lite • Background AI</span>
     </div>
 
     <div class="tabs">
       <button type="button" class="tab-btn active" data-tab="tab1">1. صور FM (الواتس)</button>
       <button type="button" class="tab-btn" data-tab="tab2">2. الشيت / الداتا الفعلية</button>
       <button type="button" class="tab-btn" data-tab="tab3">3. الناتج النهائي والمطابقة <span id="tab3Badge" class="muted">(0)</span></button>
+      <label class="date-box">
+        <span class="muted">التاريخ:</span>
+        <input type="date" id="reportDate" />
+      </label>
     </div>
 
     <div id="tab1" class="tab-panel active">
@@ -289,7 +290,7 @@
           </div>
           <div class="row">
             <label style="display:flex;align-items:center;gap:6px;">
-              <input type="checkbox" id="fmAutoExtract" />
+              <input type="checkbox" id="fmAutoExtract" checked />
               <span>استخراج تلقائي بعد الرفع</span>
             </label>
             <button type="button" class="btn btn-secondary" id="fmClearBtn" style="margin-right:auto;">مسح</button>
@@ -473,23 +474,22 @@
   </div>
 
   <script>
-    // ضع مفتاح Gemini API الثابت هنا (يبدأ بـ AIza) - بدون قفل أو باسورد
-    const FIXED_API_KEY = "";
-    const MODEL_ID = "gemini-3.5-flash-lite";
-    const EFFECTIVE_CONCURRENCY = 3;
-    const RETRY_DELAYS_MS = [1000, 2500, 5000];
-    const PREVIEW_LIMIT = 200;
+    // إعدادات الخلفية (المفتاح مخفي تماماً عن الواجهة)
+    const BACKGROUND_AI_CONFIG = Object.freeze({
+      apiKey: "", // ضع مفتاح AIza هنا في الخلفية فقط
+      model: "gemini-3.5-flash-lite",
+      concurrency: 6,
+      maxImageDim: 800,
+      imageQuality: 0.65,
+      retriesMs: [700, 1600, 3200],
+      previewLimit: 200
+    });
 
-    const apiKeyInput = document.getElementById("apiKeyInput");
-    const keyStatus = document.getElementById("keyStatus");
     const reportDate = document.getElementById("reportDate");
     const errorBox = document.getElementById("errorBox");
     const noteBox = document.getElementById("noteBox");
 
     reportDate.value = new Date().toISOString().slice(0, 10);
-    reportDate.addEventListener("change", () => {
-      if (typeof syncDualDashboards === "function") syncDualDashboards(false);
-    });
 
     function setPill(id, state, text) {
       const el = document.getElementById(id);
@@ -499,52 +499,6 @@
     }
 
     function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-
-    function getActiveApiKey() {
-      return (apiKeyInput.value || FIXED_API_KEY || "").trim();
-    }
-
-    function updateKeyStatus() {
-      const key = getActiveApiKey();
-      if (key) {
-        keyStatus.textContent = `الـ AI الثابت جاهز (${key.slice(0, 6)}...${key.slice(-4)}) — بدون قفل أو باسورد.`;
-      } else if (typeof window.proxyCallGemini === "function") {
-        keyStatus.textContent = "لا يوجد مفتاح ثابت مضبوط — سيحاول استخدام Proxy إن كان متاحاً، أو ضع مفتاح AIza في الخانة/الكود.";
-      } else {
-        keyStatus.textContent = "ضع مفتاح Gemini API (يبدأ بـ AIza) في الخانة أو في FIXED_API_KEY داخل الكود.";
-      }
-    }
-
-    apiKeyInput.value = FIXED_API_KEY;
-    updateKeyStatus();
-
-    apiKeyInput.addEventListener("input", updateKeyStatus);
-
-    document.getElementById("copyKeyBtn").addEventListener("click", async () => {
-      clearMessages();
-      const key = getActiveApiKey();
-      if (!key) return showError("لا يوجد مفتاح لنسخه.");
-      await navigator.clipboard.writeText(key);
-      showNote("تم نسخ المفتاح.");
-    });
-
-    document.getElementById("resetFixedKeyBtn").addEventListener("click", () => {
-      clearMessages();
-      apiKeyInput.value = FIXED_API_KEY;
-      updateKeyStatus();
-      showNote("تمت استعادة المفتاح الثابت.");
-    });
-
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(btn.dataset.tab).classList.add("active");
-      });
-    });
-    function openTab(id) { document.querySelector(`.tab-btn[data-tab="${id}"]`).click(); }
-    document.getElementById("goTab2Btn").addEventListener("click", () => openTab("tab2"));
 
     function showError(msg) {
       errorBox.style.display = "block";
@@ -571,26 +525,31 @@
       return r.length > 60 ? r.slice(0, 60).trim() : r;
     }
 
-    function fileToBase64(file, maxDim = 1024, quality = 0.75) {
+    function compressImageToBase64(file) {
       return new Promise((resolve, reject) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
           URL.revokeObjectURL(url);
           let { width, height } = img;
+          const maxDim = BACKGROUND_AI_CONFIG.maxImageDim;
           if (width > maxDim || height > maxDim) {
             const ratio = Math.min(maxDim / width, maxDim / height);
-            width = Math.round(width * ratio);
-            height = Math.round(height * ratio);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
           }
           const canvas = document.createElement("canvas");
           canvas.width = width;
           canvas.height = height;
           canvas.getContext("2d").drawImage(img, 0, 0, width, height);
           const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
-          resolve({ mimeType: mime, data: canvas.toDataURL(mime, quality).split(",")[1] });
+          const dataUrl = canvas.toDataURL(mime, BACKGROUND_AI_CONFIG.imageQuality);
+          resolve({ mimeType: mime, data: dataUrl.split(",")[1] });
         };
-        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("تعذر قراءة الصورة")); };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("تعذر قراءة الصورة"));
+        };
         img.src = url;
       });
     }
@@ -606,11 +565,10 @@
       }
     }
 
-    async function callGemini(parts) {
-      const apiKey = getActiveApiKey();
-
-      if (apiKey) {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    async function callGeminiBackground(parts) {
+      const key = (BACKGROUND_AI_CONFIG.apiKey || "").trim();
+      if (key) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${BACKGROUND_AI_CONFIG.model}:generateContent?key=${encodeURIComponent(key)}`;
         const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -620,42 +578,52 @@
           })
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data?.error?.message || `HTTP ${res.status}`);
-        }
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
-        return parseJsonLoose(raw);
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
       }
 
       if (typeof window.proxyCallGemini === "function") {
-        const data = await window.proxyCallGemini(parts, MODEL_ID);
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
-        return parseJsonLoose(raw);
+        const data = await window.proxyCallGemini(parts, BACKGROUND_AI_CONFIG.model);
+        return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
       }
 
-      throw new Error("أضف مفتاح Gemini API (يبدأ بـ AIza) في FIXED_API_KEY أو في خانة المفتاح.");
+      throw new Error("أضف مفتاح Gemini (يبدأ بـ AIza) في BACKGROUND_AI_CONFIG.apiKey داخل الكود.");
     }
 
     async function callGeminiWithRetry(parts) {
       let lastError;
-      for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+      for (let attempt = 0; attempt <= BACKGROUND_AI_CONFIG.retriesMs.length; attempt++) {
         try {
-          return await callGemini(parts);
+          return await callGeminiBackground(parts);
         } catch (err) {
           lastError = err;
           const msg = String(err?.message || "");
           const retryable = /high demand|overloaded|rate|quota|429|503|500|fetch|network/i.test(msg);
-          if (!retryable || attempt === RETRY_DELAYS_MS.length) break;
-          await sleep(RETRY_DELAYS_MS[attempt]);
+          if (!retryable || attempt === BACKGROUND_AI_CONFIG.retriesMs.length) break;
+          await sleep(BACKGROUND_AI_CONFIG.retriesMs[attempt]);
         }
       }
       throw lastError;
     }
 
+    // تبويبات التنقل
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+    function openTab(id) { document.querySelector(`.tab-btn[data-tab="${id}"]`).click(); }
+    document.getElementById("goTab2Btn").addEventListener("click", () => openTab("tab2"));
+
+    // حالة FM
     let fmFiles = [];
     let fmRowsByFile = [];
     let fmRows = [];
     let failedFileIndices = [];
+    let activeExtractJob = null;
 
     const fmFileInput = document.getElementById("fmFileInput");
     const fmDropzone = document.getElementById("fmDropzone");
@@ -678,23 +646,26 @@
     function addFmFiles(list) {
       const imgs = Array.from(list).filter(f => f.type.startsWith("image/"));
       if (!imgs.length) return;
+      const startIndex = fmFiles.length;
       fmFiles = [...fmFiles, ...imgs];
-      fmRowsByFile = new Array(fmFiles.length).fill(null);
-      failedFileIndices = [];
-      updateRetryFailedBtn();
+      fmRowsByFile = [...fmRowsByFile, ...new Array(imgs.length).fill(null)];
       fmCount.textContent = `${fmFiles.length} صورة`;
       setPill("fmUploadStatus", "waiting", "Ready");
-      fmThumbs.innerHTML = "";
-      fmFiles.forEach(f => {
+
+      const frag = document.createDocumentFragment();
+      imgs.forEach(f => {
         const d = document.createElement("div");
         d.className = "thumb";
         const img = document.createElement("img");
         img.src = URL.createObjectURL(f);
         d.appendChild(img);
-        fmThumbs.appendChild(d);
+        frag.appendChild(d);
       });
+      fmThumbs.appendChild(frag);
+
       if (document.getElementById("fmAutoExtract").checked) {
-        extractFmIndices(fmFiles.map((_, idx) => idx));
+        const newIndices = imgs.map((_, i) => startIndex + i);
+        extractFmIndices(newIndices);
       }
     }
 
@@ -706,7 +677,6 @@
       setPill("fmDashStatus", "waiting", "Waiting");
       renderFm();
       clearMessages();
-      if (typeof syncDualDashboards === "function") syncDualDashboards(false);
     });
 
     function fmToTsv() {
@@ -722,7 +692,7 @@
         tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>`;
       } else {
         const frag = document.createDocumentFragment();
-        fmRows.slice(0, PREVIEW_LIMIT).forEach(r => {
+        fmRows.slice(0, BACKGROUND_AI_CONFIG.previewLimit).forEach(r => {
           const c = Number(r.shipmentCount || 0);
           sum += c;
           const route = cleanRouteValue(r.route ?? r.zone ?? "");
@@ -752,11 +722,8 @@
           if (!sellerName && !count) return;
           const key = `${sellerName.toLowerCase()}||${route.toLowerCase()}`;
           const prev = map.get(key);
-          if (prev) {
-            prev.shipmentCount += count;
-          } else {
-            map.set(key, { sellerName, route, shipmentCount: count });
-          }
+          if (prev) prev.shipmentCount += count;
+          else map.set(key, { sellerName, route, shipmentCount: count });
         });
       });
       fmRows = Array.from(map.values());
@@ -764,20 +731,23 @@
     }
 
     async function extractFmIndices(indices) {
-      clearMessages();
       if (!fmFiles.length) return showError("اختر صور FM أولاً.");
-      if (!getActiveApiKey() && typeof window.proxyCallGemini !== "function") {
-        return showError("أضف مفتاح Gemini API (يبدأ بـ AIza) في FIXED_API_KEY أو في الخانة العلوية.");
+      if (activeExtractJob) {
+        // أضف الدفعة الجديدة إلى الطابور الجاري في الخلفية
+        activeExtractJob.queue.push(...indices);
+        activeExtractJob.total += indices.length;
+        return;
       }
 
+      clearMessages();
       const btn = document.getElementById("fmExtractBtn");
       btn.disabled = true;
       fmRetryFailedBtn.disabled = true;
       setPill("fmUploadStatus", "working", "Working");
       setPill("fmDashStatus", "working", "Working");
 
-      let done = 0;
-      const errors = [];
+      const job = { queue: [...indices], total: indices.length, done: 0, errors: [] };
+      activeExtractJob = job;
       const nextFailed = new Set(failedFileIndices.filter(idx => !indices.includes(idx)));
 
       const prompt = [
@@ -786,46 +756,49 @@
         "Keep route short (hub/zone/route code only, not street address). Use 0 if unreadable."
       ].join("\n");
 
-      const queue = [...indices];
       async function worker() {
-        while (queue.length) {
-          const idx = queue.shift();
+        while (job.queue.length) {
+          const idx = job.queue.shift();
           const file = fmFiles[idx];
+          if (!file) continue;
           try {
-            const img = await fileToBase64(file);
+            const img = await compressImageToBase64(file);
             const parsed = await callGeminiWithRetry([
               { text: prompt },
               { inlineData: { mimeType: img.mimeType, data: img.data } }
             ]);
             fmRowsByFile[idx] = Array.isArray(parsed) ? parsed : [];
+            nextFailed.delete(idx);
+            rebuildFmRows();
           } catch (err) {
             nextFailed.add(idx);
-            errors.push(`${file.name}: ${err?.message || "فشل الاستخراج"}`);
+            job.errors.push(`${file.name}: ${err?.message || "فشل الاستخراج"}`);
           } finally {
-            done++;
-            fmCount.textContent = `${fmFiles.length} صورة (${done}/${indices.length})`;
+            job.done++;
+            fmCount.textContent = `${fmFiles.length} صورة (${job.done}/${job.total})`;
           }
         }
       }
 
       try {
-        const workers = Array.from({ length: Math.min(EFFECTIVE_CONCURRENCY, queue.length) }, worker);
-        await Promise.all(workers);
+        const count = Math.min(BACKGROUND_AI_CONFIG.concurrency, Math.max(1, job.queue.length));
+        await Promise.all(Array.from({ length: count }, worker));
         failedFileIndices = Array.from(nextFailed);
         updateRetryFailedBtn();
         rebuildFmRows();
         fmCount.textContent = `${fmFiles.length} صورة`;
 
-        if (errors.length) {
+        if (job.errors.length) {
           setPill("fmUploadStatus", "error", "Failed");
           setPill("fmDashStatus", fmRows.length ? "done" : "error", fmRows.length ? "Partial" : "Error");
-          showError(errors.join("\n"));
+          showError(job.errors.join("\n"));
         } else {
           setPill("fmUploadStatus", "done", "Done");
           setPill("fmDashStatus", "done", "Done");
           showNote(`تم استخراج ${fmRows.length} صف من FM.`);
         }
       } finally {
+        activeExtractJob = null;
         btn.disabled = false;
         updateRetryFailedBtn();
       }
