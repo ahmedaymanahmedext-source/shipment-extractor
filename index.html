@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مستخرج بيانات الشحنات</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #18202a;
+      --muted: #64748b;
+      --accent: #ea580c;
+      --accent-hover: #c2410c;
+      --border: #e2e8f0;
+      --error-bg: #fef2f2;
+      --error-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 22px;
+    }
+    .badge {
+      background: #fff7ed;
+      color: var(--accent);
+      border: 1px solid #fed7aa;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+    }
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 24px;
+      text-align: center;
+      background: #f8fafc;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: #fff7ed;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      width: 100%;
+      margin-top: 12px;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: var(--text);
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    input[type="password"], input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .thumbs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .thumb {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .output-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 14px;
+      min-height: 180px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: right;
+    }
+    th {
+      background: #f1f5f9;
+    }
+    .error {
+      background: var(--error-bg);
+      color: var(--error-text);
+      border: 1px solid #fecaca;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      display: none;
+    }
+    .summary {
+      margin-top: 12px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .muted {
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>مستخرج بيانات الشحنات</h1>
+      <span class="badge">Model: gemini-3.5-flash-lite</span>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>صور الشحنات</h2>
+        <div id="dropzone" class="dropzone">
+          <p style="margin:0 0 8px;font-weight:600;">اسحب الصور وأفلتها هنا</p>
+          <p class="muted" style="margin:0 0 12px;">JPG, PNG, WEBP — حتى 10 MB للصورة (حد أقصى 10 صور)</p>
+          <button type="button" class="btn btn-secondary" id="pickBtn">اختيار الصور</button>
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" multiple hidden />
+        </div>
+
+        <div class="row">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="autoExtract" checked />
+            <span>استخراج تلقائي بعد الرفع</span>
+          </label>
+          <button type="button" class="btn btn-secondary" id="clearBtn" style="margin-right:auto;">مسح الكل</button>
+          <span class="muted" id="countLabel">0 / 10 صور</span>
+        </div>
+
+        <div id="thumbs" class="thumbs"></div>
+
+        <button type="button" class="btn btn-primary" id="extractBtn">استخراج البيانات</button>
+
+        <div class="row">
+          <input type="password" id="apiKeyInput" placeholder="أدخل Gemini API Key هنا..." />
+          <button type="button" class="btn btn-secondary" id="saveKeyBtn">حفظ المفتاح</button>
+        </div>
+        <div class="muted" id="keyStatus" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>البيانات المستخرجة</h2>
+        <div class="row" style="margin-top:0;margin-bottom:12px;">
+          <button type="button" class="btn btn-secondary" id="copyBtn">نسخ النتيجة</button>
+          <button type="button" class="btn btn-secondary" id="toggleViewBtn">تبديل العرض (نص / جدول)</button>
+        </div>
+
+        <div id="textView" class="output-box">Shipment Count | Zone | Seller Name | Total</div>
+        <div id="tableView" style="display:none;overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Shipment Count</th>
+                <th>Zone</th>
+                <th>Seller Name</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+
+        <div id="errorBox" class="error"></div>
+        <div id="summaryBox" class="summary">إجمالي الشحنات: 0</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MODEL_ID = "gemini-3.5-flash-lite";
+    const STORAGE_KEY = "gemini_api_key_shipment_extractor";
+
+    const fileInput = document.getElementById("fileInput");
+    const pickBtn = document.getElementById("pickBtn");
+    const dropzone = document.getElementById("dropzone");
+    const clearBtn = document.getElementById("clearBtn");
+    const extractBtn = document.getElementById("extractBtn");
+    const autoExtract = document.getElementById("autoExtract");
+    const countLabel = document.getElementById("countLabel");
+    const thumbs = document.getElementById("thumbs");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    const keyStatus = document.getElementById("keyStatus");
+    const copyBtn = document.getElementById("copyBtn");
+    const toggleViewBtn = document.getElementById("toggleViewBtn");
+    const textView = document.getElementById("textView");
+    const tableView = document.getElementById("tableView");
+    const tableBody = document.getElementById("tableBody");
+    const errorBox = document.getElementById("errorBox");
+    const summaryBox = document.getElementById("summaryBox");
+
+    let selectedFiles = [];
+    let rowsData = [];
+    let showTable = false;
+
+    const savedKey = localStorage.getItem(STORAGE_KEY) || "";
+    if (savedKey) {
+      apiKeyInput.value = savedKey;
+      keyStatus.textContent = "تم تحميل المفتاح المحفوظ محلياً.";
+    }
+
+    saveKeyBtn.addEventListener("click", () => {
+      const k = apiKeyInput.value.trim();
+      if (!k) {
+        localStorage.removeItem(STORAGE_KEY);
+        keyStatus.textContent = "تم مسح المفتاح.";
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY, k);
+      keyStatus.textContent = "تم حفظ المفتاح بنجاح.";
+    });
+
+    pickBtn.addEventListener("click", () => fileInput.click());
+
+    ["dragenter", "dragover"].forEach(evt => {
+      dropzone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach(evt => {
+      dropzone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+    dropzone.addEventListener("drop", e => {
+      handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener("change", e => {
+      handleFiles(e.target.files);
+      fileInput.value = "";
+    });
+
+    function handleFiles(fileList) {
+      const valid = Array.from(fileList).filter(f =>
+        ["image/jpeg", "image/png", "image/webp"].includes(f.type) && f.size <= 10 * 1024 * 1024
+      );
+      selectedFiles = [...selectedFiles, ...valid].slice(0, 10);
+      renderThumbs();
+      if (autoExtract.checked && selectedFiles.length > 0) {
+        extractAll();
+      }
+    }
+
+    function renderThumbs() {
+      countLabel.textContent = `${selectedFiles.length} / 10 صور`;
+      thumbs.innerHTML = "";
+      selectedFiles.forEach(file => {
+        const div = document.createElement("div");
+        div.className = "thumb";
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(file);
+        div.appendChild(img);
+        thumbs.appendChild(div);
+      });
+    }
+
+    clearBtn.addEventListener("click", () => {
+      selectedFiles = [];
+      rowsData = [];
+      renderThumbs();
+      renderResults();
+      hideError();
+    });
+
+    toggleViewBtn.addEventListener("click", () => {
+      showTable = !showTable;
+      textView.style.display = showTable ? "none" : "block";
+      tableView.style.display = showTable ? "block" : "none";
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(textView.textContent);
+      copyBtn.textContent = "تم النسخ";
+      setTimeout(() => (copyBtn.textContent = "نسخ النتيجة"), 1500);
+    });
+
+    function showError(msg) {
+      errorBox.style.display = "block";
+      errorBox.textContent = msg;
+    }
+
+    function hideError() {
+      errorBox.style.display = "none";
+      errorBox.textContent = "";
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function extractFromImage(file, apiKey) {
+      const base64Data = await fileToBase64(file);
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const prompt = `
+Extract shipment summary rows from this image.
+Return ONLY valid JSON array of objects, no markdown, no extra text.
+Each object must have keys:
+- "shipmentCount": number
+- "zone": string
+- "sellerName": string
+- "total": string or number
+`.trim();
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: file.type, data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      }
+
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+      const cleaned = rawText.replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(cleaned);
+      return Array.isArray(parsed) ? parsed : [parsed];
+    }
+
+    function renderResults() {
+      tableBody.innerHTML = "";
+      let totalCount = 0;
+
+      const lines = ["Shipment Count\tZone\tSeller Name\tTotal"];
+      rowsData.forEach(r => {
+        const count = Number(r.shipmentCount || 0);
+        const zone = String(r.zone ?? "");
+        const seller = String(r.sellerName ?? "");
+        const total = String(r.total ?? "");
+        totalCount += count;
+
+        lines.push(`${count}\t${zone}\t${seller}\t${total}`);
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${count}</td><td>${zone}</td><td>${seller}</td><td>${total}</td>`;
+        tableBody.appendChild(tr);
+      });
+
+      textView.textContent = lines.join("\n");
+      summaryBox.textContent = `إجمالي الشحنات: ${totalCount}`;
+    }
+
+    async function extractAll() {
+      hideError();
+      const apiKey = apiKeyInput.value.trim() || localStorage.getItem(STORAGE_KEY) || "";
+      if (!apiKey) {
+        showError("من فضلك أدخل Gemini API Key أولاً.");
+        return;
+      }
+      if (selectedFiles.length === 0) {
+        showError("من فضلك اختر صورة واحدة على الأقل.");
+        return;
+      }
+
+      extractBtn.disabled = true;
+      extractBtn.textContent = "جاري الاستخراج...";
+      rowsData = [];
+
+      try {
+        for (const file of selectedFiles) {
+          const rows = await extractFromImage(file, apiKey);
+          rowsData.push(...rows);
+        }
+        renderResults();
+      } catch (err) {
+        showError(`خطأ: ${err.message}`);
+      } finally {
+        extractBtn.disabled = false;
+        extractBtn.textContent = "استخراج البيانات";
+      }
+    }
+
+    extractBtn.addEventListener("click", extractAll);
+  </script>
+</body>
+</html>
