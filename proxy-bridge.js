@@ -1,34 +1,37 @@
 (() => {
-  const PROXY_URL =
+  const LOCKED_PROXY_URL =
     "https://script.google.com/a/macros/jumia.com/s/AKfycbychjCOTI-leFLXT9x-hXmnDnkzH2_4XL408iOJg4GUc48Me073jxdFw1jVH0i-6qojqA/exec";
   const DEFAULT_MODEL = "gemini-3.5-flash-lite";
   const RETRY_DELAYS = [1000, 2500, 5000, 9000];
-  const STORAGE_KEY = "shipment_extractor_proxy_url";
 
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved && saved.includes("AKfycbzrBCLBT2Qs")) {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  } catch (_) {}
+  const LEGACY_PROXY_KEYS = [
+    "shipment_extractor_proxy_url",
+    "proxyUrl",
+    "PROXY_URL",
+  ];
 
-  function getActiveProxyUrl() {
-    const input = document.getElementById("proxyUrlInput");
-    let saved = "";
+  function cleanLegacyStorage() {
     try {
-      saved = localStorage.getItem(STORAGE_KEY) || "";
+      for (const key of LEGACY_PROXY_KEYS) {
+        const val = localStorage.getItem(key) || "";
+        if (val.includes("AKfycbzrBCLBT2Qs") || val.includes("jumia.com")) {
+          localStorage.removeItem(key);
+        }
+      }
     } catch (_) {}
-
-    const candidate = (input && input.value.trim()) || saved.trim() || PROXY_URL;
-    if (candidate.includes("AKfycbzrBCLBT2Qs")) {
-      return PROXY_URL;
-    }
-    return candidate;
   }
 
+  cleanLegacyStorage();
+
+  // إبقاء مرجع الرابط للواجهة إن كان يُقرأ، مع منعه من تعطيل الـ AI
+  try {
+    window.PROXY_URL = LOCKED_PROXY_URL;
+  } catch (_) {}
+
   async function proxyCallGemini(parts, modelId) {
+    cleanLegacyStorage();
+
     const model = modelId || window.MODEL_ID || DEFAULT_MODEL;
-    const targetUrl = getActiveProxyUrl();
     const payload = JSON.stringify({
       model,
       contents: [{ parts }],
@@ -42,7 +45,7 @@
 
     for (let attempt = 0; attempt <= RETRY_DELAYS.length; attempt++) {
       try {
-        const res = await fetch(targetUrl, {
+        const res = await fetch(LOCKED_PROXY_URL, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: payload,
@@ -73,9 +76,12 @@
       }
     }
 
-    throw lastError || new Error("Failed to fetch");
+    throw lastError || new Error("AI proxy unavailable");
   }
 
-  window.proxyCallGemini = proxyCallGemini;
-  window.PROXY_URL = PROXY_URL;
+  Object.defineProperty(window, "proxyCallGemini", {
+    value: proxyCallGemini,
+    writable: false,
+    configurable: false,
+  });
 })();
