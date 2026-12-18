@@ -140,8 +140,8 @@
       font-size: 13px;
       font-family: inherit;
     }
-    input[type="password"], input[type="text"] { flex: 1; min-width: 220px; }
-    textarea { width: 100%; min-height: 110px; resize: vertical; }
+    input[type="password"], input[type="text"] { flex: 1; min-width: 190px; }
+    textarea { width: 100%; min-height: 115px; resize: vertical; }
     .thumbs {
       display: flex;
       gap: 8px;
@@ -182,8 +182,8 @@
       background: #fff;
     }
     .pivot-shell {
-      max-width: 920px;
-      max-height: 440px;
+      max-width: 980px;
+      max-height: 380px;
       overflow: auto;
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -215,8 +215,8 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 12px;
-      max-width: 920px;
-      max-height: 340px;
+      max-width: 980px;
+      max-height: 280px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 11.5px;
       white-space: pre;
@@ -253,13 +253,16 @@
   <div class="container">
     <div class="header">
       <h1>مستخرج ومطابق بيانات الشحنات</h1>
-      <span class="badge">Model: gemini-3.5-flash-lite • Live Dashboard</span>
+      <span class="badge">Model: gemini-3.5-flash-lite • Dual Live Dashboard</span>
     </div>
 
+    <!-- Auth / Key Lock Bar -->
     <div class="card" style="padding:12px 16px;">
       <div class="row" style="margin-top:0;">
-        <input type="password" id="apiKeyInput" placeholder="أدخل Gemini API Key هنا (محفوظ تلقائياً)..." autocomplete="off" />
-        <button type="button" class="btn btn-secondary" id="saveKeyBtn">حفظ المفتاح</button>
+        <input type="password" id="apiKeyInput" placeholder="Gemini API Key (يُحفظ محلياً أو يُقفل بباسورد)..." autocomplete="off" />
+        <input type="password" id="passcodeInput" placeholder="باسورد القفل (اختياري)..." autocomplete="off" style="max-width:210px;" />
+        <button type="button" class="btn btn-secondary" id="lockKeyBtn">قفل / حفظ بباسورد</button>
+        <button type="button" class="btn btn-primary" id="unlockKeyBtn">فك القفل</button>
         <label style="display:flex;align-items:center;gap:6px;">
           <span class="muted">التاريخ:</span>
           <input type="date" id="reportDate" />
@@ -349,16 +352,16 @@
           </div>
 
           <div class="row" style="justify-content:space-between;margin-top:12px;">
-            <span class="muted"><strong>رسائل المندوب عربي (الواتس):</strong></span>
+            <span class="muted"><strong>رسائل المندوب عربي (الواتس):</strong> (المرتجع يتجاهله تلقائياً)</span>
             <span id="courierBoxBadge" class="pill waiting">Waiting</span>
           </div>
-          <textarea id="courierArabicPaste" placeholder="مثال: تم استلام من العجيب 3"></textarea>
+          <textarea id="courierArabicPaste" placeholder=""></textarea>
 
           <div class="row" style="justify-content:space-between;margin-top:10px;">
             <span class="muted"><strong>بيانات الشيت / الجدول:</strong></span>
             <span id="sheetBoxBadge" class="pill waiting">Waiting</span>
           </div>
-          <textarea id="actualPaste" placeholder="مثال: Agyad	1"></textarea>
+          <textarea id="actualPaste" placeholder=""></textarea>
 
           <div class="row">
             <button type="button" class="btn btn-primary" id="parseActualBtn">تحليل الداتا الفعلية</button>
@@ -374,7 +377,7 @@
           </div>
           <div class="mini-kpis">
             <div class="kpi"><div class="val" id="actCourierCount">0</div><div class="lbl">من المندوب</div></div>
-            <div class="kpi"><div class="val" id="actSheetCount">0</div><div class="lbl">من الشيت/صور</div></div>
+            <div class="kpi"><div class="val" id="actIgnoredReturns">0</div><div class="lbl">مرتجع مستبعد</div></div>
             <div class="kpi"><div class="val" id="actTotalQty">0</div><div class="lbl">إجمالي الفعلي</div></div>
           </div>
           <div class="mini-table-shell">
@@ -398,26 +401,25 @@
       </div>
     </div>
 
-    <!-- Tab 3: Final Pivot / Reconciliation -->
+    <!-- Tab 3: Dual Live Dashboards -->
     <div id="tab3" class="tab-panel">
+      <!-- Dashboard 1: Collected + Extra (not in FM) -->
       <div class="card">
         <div class="card-head">
-          <h2>الجدول النهائي للمطابقة (Pivot)</h2>
-          <span id="finalStatus" class="pill waiting">Waiting</span>
+          <h2>داش بورد 1: المستلم فعلياً + الإضافي (غير موجود في FM)</h2>
+          <span id="dash1Status" class="pill waiting">Waiting</span>
         </div>
-        <div class="mini-kpis" style="max-width:920px;">
-          <div class="kpi"><div class="val" id="kpiFmSum">0</div><div class="lbl">FM Total</div></div>
-          <div class="kpi"><div class="val" id="kpiActSum">0</div><div class="lbl">Actual Total</div></div>
-          <div class="kpi"><div class="val" id="kpiExtra">0</div><div class="lbl">إضافي مش في FM</div></div>
+        <div class="mini-kpis" style="max-width:980px;">
+          <div class="kpi"><div class="val" id="kpi1Rows">0</div><div class="lbl">صفوف</div></div>
+          <div class="kpi"><div class="val" id="kpi1ActSum">0</div><div class="lbl">إجمالي الفعلي</div></div>
+          <div class="kpi"><div class="val" id="kpi1Extra">0</div><div class="lbl">إضافي من المندوب</div></div>
         </div>
-        <div class="row" style="margin-top:0;margin-bottom:12px;">
+        <div class="row" style="margin-top:0;margin-bottom:10px;">
           <button type="button" class="btn btn-primary" id="reconcileBtn">تكميل / مطابقة بالـ AI</button>
-          <button type="button" class="btn btn-secondary" id="copyFinalBtn">نسخ الجدول (جاهز للإكسيل)</button>
-          <button type="button" class="btn btn-secondary" id="downloadCsvBtn">تحميل CSV</button>
-          <button type="button" class="btn btn-secondary" id="toggleFinalViewBtn">تبديل العرض (جدول / نص)</button>
+          <button type="button" class="btn btn-secondary" id="copyDash1Btn">نسخ جدول 1 (Excel)</button>
+          <button type="button" class="btn btn-secondary" id="downloadCsv1Btn">تحميل CSV 1</button>
         </div>
-
-        <div id="finalTableWrap" class="pivot-shell">
+        <div class="pivot-shell">
           <table>
             <thead>
               <tr>
@@ -429,13 +431,41 @@
                 <th>Variance</th>
               </tr>
             </thead>
-            <tbody id="finalTableBody">
-              <tr><td colspan="6" class="muted" style="text-align:center;">Waiting for FM & Actual data...</td></tr>
+            <tbody id="dash1Body">
+              <tr><td colspan="6" class="muted" style="text-align:center;">Waiting for collected sellers...</td></tr>
             </tbody>
           </table>
         </div>
-        <div id="finalTextView" class="output-box" style="display:none;">Date	Seller Sent By FM	Count of Shipments	Route	Actual Nu Shipments	Variance</div>
-        <div class="summary" id="finalSummary">عدد الصفوف: 0</div>
+      </div>
+
+      <!-- Dashboard 2: Not Collected (0 + Not Collected) -->
+      <div class="card">
+        <div class="card-head">
+          <h2>داش بورد 2: اللي مجاش (0 + Not Collected)</h2>
+          <span id="dash2Status" class="pill waiting">Waiting</span>
+        </div>
+        <div class="row" style="margin-top:0;margin-bottom:10px;">
+          <button type="button" class="btn btn-secondary" id="copyDash2Btn">نسخ جدول 2 (Excel)</button>
+          <button type="button" class="btn btn-secondary" id="downloadCsv2Btn">تحميل CSV 2</button>
+        </div>
+        <div class="pivot-shell">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Seller Sent By FM</th>
+                <th>Count of Shipments</th>
+                <th>Route</th>
+                <th>Actual Nu Shipments</th>
+                <th>Variance</th>
+                <th>Note</th>
+              </tr>
+            </thead>
+            <tbody id="dash2Body">
+              <tr><td colspan="7" class="muted" style="text-align:center;">Waiting for FM sellers...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -446,20 +476,21 @@
   <script>
     const MODEL_ID = "gemini-3.5-flash-lite";
     const KEY_STORAGE = "gemini_api_key_shipment_extractor";
+    const LOCK_STORAGE = "gemini_api_key_locked_v1";
     const EFFECTIVE_CONCURRENCY = 3;
     const RETRY_DELAYS_MS = [1000, 2500, 5000, 9000];
     const PREVIEW_LIMIT = 200;
     const PARSE_CHUNK_SIZE = 1000;
 
     const apiKeyInput = document.getElementById("apiKeyInput");
-    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    const passcodeInput = document.getElementById("passcodeInput");
     const keyStatus = document.getElementById("keyStatus");
     const reportDate = document.getElementById("reportDate");
     const errorBox = document.getElementById("errorBox");
     const noteBox = document.getElementById("noteBox");
 
     reportDate.value = new Date().toISOString().slice(0, 10);
-    reportDate.addEventListener("change", () => syncDashboardLive(false));
+    reportDate.addEventListener("change", () => syncDualDashboards(false));
 
     function setPill(id, state, text) {
       const el = document.getElementById(id);
@@ -471,24 +502,64 @@
     function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     function yieldToBrowser() { return new Promise(resolve => setTimeout(resolve, 0)); }
 
-    function persistKey(showMsg = false) {
+    // Passcode-based obfuscation for API key in localStorage (UI lock only, not server security)
+    function xorCipher(str, pass) {
+      const bytes = new TextEncoder().encode(str);
+      const pBytes = new TextEncoder().encode(pass || "default");
+      const out = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ pBytes[i % pBytes.length];
+      return btoa(String.fromCharCode(...out));
+    }
+    function xorDecipher(b64, pass) {
+      const raw = atob(b64);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const pBytes = new TextEncoder().encode(pass || "default");
+      const out = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ pBytes[i % pBytes.length];
+      return new TextDecoder().decode(out);
+    }
+
+    document.getElementById("lockKeyBtn").addEventListener("click", () => {
       const k = apiKeyInput.value.trim();
-      if (!k) {
-        localStorage.removeItem(KEY_STORAGE);
-        if (showMsg) keyStatus.textContent = "تم مسح المفتاح.";
+      const pass = passcodeInput.value.trim();
+      if (!k) return showError("اكتب Gemini API Key أولاً.");
+      if (!pass) {
+        localStorage.setItem(KEY_STORAGE, k);
+        keyStatus.textContent = "تم حفظ المفتاح محلياً.";
         return;
       }
-      localStorage.setItem(KEY_STORAGE, k);
-      if (showMsg) keyStatus.textContent = "تم حفظ المفتاح تلقائياً.";
+      localStorage.setItem(LOCK_STORAGE, xorCipher(k, pass));
+      localStorage.removeItem(KEY_STORAGE);
+      apiKeyInput.value = "";
+      keyStatus.textContent = "تم قفل المفتاح بباسورد (اكتب الباسورد واضغط فك القفل).";
+    });
+
+    document.getElementById("unlockKeyBtn").addEventListener("click", () => {
+      const pass = passcodeInput.value.trim();
+      const locked = localStorage.getItem(LOCK_STORAGE);
+      if (!locked) return showError("لا يوجد مفتاح مقفول.");
+      if (!pass) return showError("اكتب الباسورد أولاً.");
+      try {
+        const k = xorDecipher(locked, pass);
+        apiKeyInput.value = k;
+        keyStatus.textContent = "تم فك قفل المفتاح لهذه الجلسة.";
+      } catch {
+        showError("الباسورد غير صحيح.");
+      }
+    });
+
+    function getApiKey() {
+      return apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
     }
-    const savedKey = localStorage.getItem(KEY_STORAGE) || "";
-    if (savedKey) {
-      apiKeyInput.value = savedKey;
-      keyStatus.textContent = "المفتاح محفوظ وجاهز (يبقى بعد الريفرش).";
+
+    const savedPlainKey = localStorage.getItem(KEY_STORAGE) || "";
+    if (savedPlainKey) {
+      apiKeyInput.value = savedPlainKey;
+      keyStatus.textContent = "المفتاح محفوظ وجاهز.";
+    } else if (localStorage.getItem(LOCK_STORAGE)) {
+      keyStatus.textContent = "المفتاح مقفول بباسورد — أدخل الباسورد واضغط «فك القفل».";
     }
-    saveKeyBtn.addEventListener("click", () => persistKey(true));
-    apiKeyInput.addEventListener("change", () => persistKey(true));
-    apiKeyInput.addEventListener("blur", () => persistKey(false));
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -525,7 +596,7 @@
         .replace(/[أإآ]/g, "ا")
         .replace(/ة/g, "ه")
         .replace(/ى/g, "ي")
-        .replace(/\b(تم|استلام|من|شحنه|شحنة|شحنات|سيلر|بواسطة|ش|شارع|متفرع|محور|الدور|عماره|عمارة|برج|ناصيه|ناصية|امام|بجوار|فوق|محل)\b/gi, " ")
+        .replace(/\b(تم|استلام|تسليم|من|اوردر|اوردرات|اورادر|شحنه|شحنة|شحنات|سيلر|ش|شارع|متفرع|محور|الدور|عماره|عمارة|برج|ناصيه|ناصية|امام|بجوار|فوق|محل)\b/gi, " ")
         .replace(/[^\p{L}\p{N}\s]/gu, " ")
         .replace(/\s+/g, " ")
         .trim()
@@ -539,25 +610,41 @@
       return r.length > 60 ? r.slice(0, 60).trim() : r;
     }
 
+    function isReturnLine(line) {
+      return /(مرتجع|تم\s*تسليم|return)/i.test(line);
+    }
+
     function parseArabicCourierLinesLocal(text) {
       const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const rows = [];
+      let ignoredReturns = 0;
+
       for (const line of lines) {
-        const cleaned = line
-          .replace(/^(تم\s*استلام(?:\s*من)?|استلام(?:\s*من)?|مستلم\s*من)\s*/i, "")
-          .replace(/\b(شحنات|شحنة|شحنه|اوردر|اوردرات|قطعة|قطع)\b/gi, " ")
-          .trim();
-        const mEnd = cleaned.match(/^(.+?)\s*[:\-–—]?\s*(\d+(?:\.\d+)?)$/);
-        if (mEnd) {
-          rows.push({ sellerName: mEnd[1].trim(), actualCount: Number(mEnd[2]), source: "courier" });
+        if (isReturnLine(line)) {
+          ignoredReturns++;
           continue;
         }
-        const mStart = cleaned.match(/^(\d+(?:\.\d+)?)\s*[:\-–—]?\s*(.+)$/);
-        if (mStart) {
-          rows.push({ sellerName: mStart[2].trim(), actualCount: Number(mStart[1]), source: "courier" });
+        const cleaned = line
+          .replace(/^(تم\s*استلام(?:\s*من)?|استلام(?:\s*من)?|مستلم\s*من)\s*/i, "")
+          .replace(/\b(اوردرات|اورادر|اوردر|شحنات|شحنة|شحنه|قطعة|قطع)\b/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        const mStartNum = cleaned.match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
+        if (mStartNum) {
+          rows.push({ sellerName: mStartNum[2].trim(), actualCount: Number(mStartNum[1]), source: "courier" });
+          continue;
+        }
+        const mEndNum = cleaned.match(/^(.+?)\s+(\d+(?:\.\d+)?)$/);
+        if (mEndNum) {
+          rows.push({ sellerName: mEndNum[1].trim(), actualCount: Number(mEndNum[2]), source: "courier" });
+          continue;
+        }
+        if (cleaned) {
+          rows.push({ sellerName: cleaned, actualCount: 0, source: "courier" });
         }
       }
-      return rows;
+      return { rows, ignoredReturns };
     }
 
     function fileToBase64(file, maxDim = 1024, quality = 0.75) {
@@ -671,7 +758,7 @@
       setPill("fmUploadStatus", "waiting", "Waiting");
       setPill("fmDashStatus", "waiting", "Waiting");
       renderFm();
-      syncDashboardLive(false);
+      syncDualDashboards(false);
     });
 
     function renderFm() {
@@ -703,9 +790,8 @@
 
     async function extractFmIndices(indices) {
       clearMessages();
-      persistKey(false);
-      const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
-      if (!apiKey) return showError("أدخل Gemini API Key أولاً.");
+      const apiKey = getApiKey();
+      if (!apiKey) return showError("أدخل أو فك قفل Gemini API Key أولاً.");
       if (!fmFiles.length) return showError("اختر صور FM أولاً.");
 
       const btn = document.getElementById("fmExtractBtn");
@@ -743,7 +829,7 @@
 
           fmRows = fmRowsByFile.flat().filter(Boolean);
           renderFm();
-          syncDashboardLive(false);
+          syncDualDashboards(false);
         }
 
         failedFileIndices = Array.from(nextFailed).sort((a, b) => a - b);
@@ -755,7 +841,7 @@
         } else {
           setPill("fmUploadStatus", "done", "Done");
           setPill("fmDashStatus", "done", "Done");
-          showNote(`Done: تم استخراج ${fmRows.length} صف وتحديث الداش بورد.`);
+          showNote(`Done: تم استخراج ${fmRows.length} صف.`);
         }
       } finally {
         btn.disabled = false;
@@ -775,6 +861,7 @@
     // Tab 2: Actual Sheet / Data + Arabic Courier Messages
     let actualFiles = [];
     let actualRows = [];
+    let ignoredReturnsCount = 0;
     let courierTimer = null;
 
     const actFileInput = document.getElementById("actFileInput");
@@ -805,7 +892,7 @@
     });
 
     function parseLineToRow(line) {
-      if (!line || /^(sailer|seller|route|grand total|variance|actual)/i.test(line)) return null;
+      if (!line || isReturnLine(line) || /^(sailer|seller|route|grand total|variance|actual)/i.test(line)) return null;
       let parts = line.split(/\t|,|;|\|/).map(s => s.trim()).filter(Boolean);
       if (parts.length < 2) parts = line.split(/\s{2,}/).map(s => s.trim()).filter(Boolean);
       if (parts.length < 2) {
@@ -828,12 +915,13 @@
 
       clearTimeout(courierTimer);
       courierTimer = setTimeout(() => {
-        const cRows = parseArabicCourierLinesLocal(courierArabicPaste.value);
+        const parsedCourier = parseArabicCourierLinesLocal(courierArabicPaste.value);
+        ignoredReturnsCount = parsedCourier.ignoredReturns;
         const sRows = actualPaste.value.split(/\r?\n/).map(l => parseLineToRow(l.trim())).filter(Boolean);
-        actualRows = [...cRows, ...sRows];
+        actualRows = [...parsedCourier.rows, ...sRows];
         renderActual();
-        syncDashboardLive(false);
-        setPill("courierBoxBadge", cRows.length ? "done" : (hasC ? "working" : "waiting"), cRows.length ? "Done" : (hasC ? "Working" : "Waiting"));
+        syncDualDashboards(false);
+        setPill("courierBoxBadge", parsedCourier.rows.length ? "done" : (hasC ? "working" : "waiting"), parsedCourier.rows.length ? "Done" : (hasC ? "Working" : "Waiting"));
         setPill("sheetBoxBadge", sRows.length ? "done" : (hasS ? "working" : "waiting"), sRows.length ? "Done" : (hasS ? "Working" : "Waiting"));
         setPill("courierStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
         setPill("actDashStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
@@ -860,10 +948,10 @@
 
     function renderActual() {
       const tbody = document.getElementById("actTableBody");
-      let cCount = 0, sCount = 0, sum = 0;
+      let cCount = 0, sum = 0;
       actualRows.forEach(r => {
         sum += Number(r.actualCount || 0);
-        if (r.source === "courier") cCount++; else sCount++;
+        if (r.source === "courier") cCount++;
       });
 
       if (!actualRows.length) {
@@ -880,14 +968,13 @@
       }
 
       document.getElementById("actCourierCount").textContent = String(cCount);
-      document.getElementById("actSheetCount").textContent = String(sCount);
+      document.getElementById("actIgnoredReturns").textContent = String(ignoredReturnsCount);
       document.getElementById("actTotalQty").textContent = String(sum);
     }
 
     async function parseActual(allowAiFallback = true) {
       clearMessages();
-      persistKey(false);
-      const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
+      const apiKey = getApiKey();
       const btn = document.getElementById("parseActualBtn");
       const orig = btn.textContent;
       btn.disabled = true;
@@ -897,16 +984,19 @@
       const collected = [];
       const rawText = actualPaste.value.trim();
       const courierText = courierArabicPaste.value.trim();
+      ignoredReturnsCount = 0;
 
       try {
         if (courierText) {
-          let courierRows = parseArabicCourierLinesLocal(courierText);
-          if (!courierRows.length && allowAiFallback && apiKey) {
-            const prompt = `Parse Arabic courier WhatsApp messages like "تم استلام من ... X". Return ONLY JSON array of {"sellerName":string,"actualCount":number}.`;
+          const parsedCourier = parseArabicCourierLinesLocal(courierText);
+          ignoredReturnsCount += parsedCourier.ignoredReturns;
+          if (parsedCourier.rows.length) {
+            collected.push(...parsedCourier.rows);
+          } else if (allowAiFallback && apiKey) {
+            const prompt = `Parse Arabic courier messages. Ignore any "مرتجع" or "تم تسليم". Return ONLY JSON array of {"sellerName":string,"actualCount":number}.`;
             const parsed = await callGeminiWithRetry([{ text: prompt + "\n" + courierText }], apiKey);
-            if (Array.isArray(parsed)) courierRows = parsed.map(r => ({ ...r, source: "courier" }));
+            if (Array.isArray(parsed)) collected.push(...parsed.map(r => ({ ...r, source: "courier" })));
           }
-          collected.push(...courierRows);
           setPill("courierBoxBadge", "done", "Done");
         }
 
@@ -915,7 +1005,7 @@
           if (localRows.length) {
             collected.push(...localRows);
           } else if (allowAiFallback && apiKey) {
-            const prompt = `Extract rows from this pasted sheet text. Return ONLY JSON array of {"sellerName":string,"actualCount":number}. Ignore Grand Total.`;
+            const prompt = `Extract rows from this pasted sheet text. Ignore "مرتجع" and "Grand Total". Return ONLY JSON array of {"sellerName":string,"actualCount":number}.`;
             const parsed = await callGeminiWithRetry([{ text: prompt + "\n" + rawText }], apiKey);
             if (Array.isArray(parsed)) collected.push(...parsed.map(r => ({ ...r, source: "sheet" })));
           }
@@ -926,9 +1016,9 @@
           const f = actualFiles[i];
           btn.textContent = `جاري معالجة الملف (${i + 1}/${actualFiles.length})...`;
           if (f.type.startsWith("image/")) {
-            if (!apiKey) { showError("أدخل Gemini API Key لتحليل صور الشيت."); return; }
+            if (!apiKey) { showError("أدخل أو فك قفل Gemini API Key لتحليل صور الشيت."); return; }
             const img = await fileToBase64(f);
-            const prompt = `Extract rows from this sheet/pivot image. Return ONLY JSON array of {"sellerName":string,"actualCount":number}. Ignore Grand Total.`;
+            const prompt = `Extract rows from this sheet/pivot image. Ignore "مرتجع" and "Grand Total". Return ONLY JSON array of {"sellerName":string,"actualCount":number}.`;
             const parsed = await callGeminiWithRetry([{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }], apiKey);
             if (Array.isArray(parsed)) collected.push(...parsed.map(r => ({ ...r, source: "image" })));
           } else {
@@ -940,11 +1030,11 @@
 
         actualRows = collected;
         renderActual();
-        syncDashboardLive(false);
+        syncDualDashboards(false);
         if (actualRows.length) {
           setPill("courierStatus", "done", "Done");
           setPill("actDashStatus", "done", "Done");
-          showNote(`Done: تم تجهيز ${actualRows.length} صف.`);
+          showNote(`Done: تم تجهيز ${actualRows.length} صف (مستبعد مرتجع: ${ignoredReturnsCount}).`);
         } else {
           setPill("courierStatus", "waiting", "Waiting");
           setPill("actDashStatus", "waiting", "Waiting");
@@ -959,22 +1049,23 @@
 
     document.getElementById("parseActualBtn").addEventListener("click", () => parseActual(true));
     document.getElementById("actClearBtn").addEventListener("click", () => {
-      actualFiles = []; actualRows = []; actualPaste.value = ""; courierArabicPaste.value = "";
+      actualFiles = []; actualRows = []; ignoredReturnsCount = 0;
+      actualPaste.value = ""; courierArabicPaste.value = "";
       updateActFilesInfo();
       setPill("courierStatus", "waiting", "Waiting");
       setPill("courierBoxBadge", "waiting", "Waiting");
       setPill("sheetBoxBadge", "waiting", "Waiting");
       setPill("actDashStatus", "waiting", "Waiting");
       renderActual();
-      syncDashboardLive(false);
+      syncDualDashboards(false);
     });
 
-    // Tab 3: Live Dashboard + AI Reconciliation
-    let finalRows = [];
-    let finalShowText = false;
+    // Dual Dashboards State
+    let dash1Rows = []; // Collected + Extra (not in FM)
+    let dash2Rows = []; // Not Collected (0 + Not Collected)
     const reconcileCache = new Map();
 
-    function buildDeterministicMatch(fmList, actualList, dateVal) {
+    function buildDualMatch(fmList, actualList, dateVal) {
       const actualMap = new Map();
       for (const a of actualList) {
         const key = normalizeSellerName(a.sellerName);
@@ -999,44 +1090,111 @@
         if (!entry.route && route) entry.route = route;
       }
 
-      const matched = [];
-      const unmatchedFm = [];
+      const collected = [];
+      const notCollected = [];
       for (const [key, entry] of fmGrouped.entries()) {
         if (actualMap.has(key)) {
           const actual = actualMap.get(key).actualCount;
-          matched.push({ ...entry, actualNuShipments: actual, variance: actual - entry.countOfShipments });
+          collected.push({ ...entry, actualNuShipments: actual, variance: actual - entry.countOfShipments });
           actualMap.delete(key);
         } else {
-          unmatchedFm.push({ key, entry });
+          notCollected.push({ ...entry, actualNuShipments: 0, variance: 0 - entry.countOfShipments, note: "Not Collected" });
         }
       }
 
-      const extraUnmatchedActualRows = Array.from(actualMap.values()).map(v => ({
-        date: dateVal, sellerSentByFM: v.sellerName, countOfShipments: "", route: "", actualNuShipments: v.actualCount, variance: ""
+      const extraRows = Array.from(actualMap.values()).map(v => ({
+        date: dateVal,
+        sellerSentByFM: v.sellerName,
+        countOfShipments: "",
+        route: "",
+        actualNuShipments: v.actualCount,
+        variance: ""
       }));
 
-      const fmOnlyZeroRows = unmatchedFm.map(u => ({
-        ...u.entry, actualNuShipments: 0, variance: 0 - u.entry.countOfShipments
-      }));
-
-      return { matched, unmatchedFm, remainingActual: Array.from(actualMap.values()), fmOnlyZeroRows, extraUnmatchedActualRows };
+      return {
+        collected: [...collected, ...extraRows],
+        notCollected,
+        remainingActual: Array.from(actualMap.values()),
+        unmatchedFm: notCollected
+      };
     }
 
-    function syncDashboardLive(shouldOpenTab3 = false) {
+    function syncDualDashboards(shouldOpenTab3 = false) {
       const dateVal = reportDate.value || new Date().toISOString().slice(0, 10);
-      const { matched, fmOnlyZeroRows, extraUnmatchedActualRows } = buildDeterministicMatch(fmRows, actualRows, dateVal);
-      finalRows = [...matched, ...fmOnlyZeroRows, ...extraUnmatchedActualRows];
-      renderFinal();
-      if (finalRows.length) setPill("finalStatus", "done", "Live");
-      else setPill("finalStatus", "waiting", "Waiting");
+      const { collected, notCollected } = buildDualMatch(fmRows, actualRows, dateVal);
+      dash1Rows = collected;
+      dash2Rows = notCollected;
+      renderDualDashboards();
       if (shouldOpenTab3) openTab("tab3");
+    }
+
+    function renderDualDashboards() {
+      const body1 = document.getElementById("dash1Body");
+      const body2 = document.getElementById("dash2Body");
+      let sum1 = 0, extra1 = 0;
+
+      if (!dash1Rows.length) {
+        body1.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;">Waiting for collected sellers...</td></tr>`;
+        setPill("dash1Status", "waiting", "Waiting");
+      } else {
+        const frag = document.createDocumentFragment();
+        dash1Rows.forEach(r => {
+          const hasCnt = r.countOfShipments !== "" && r.countOfShipments !== null && r.countOfShipments !== undefined;
+          const cnt = hasCnt ? Number(r.countOfShipments) : "";
+          const actual = Number(r.actualNuShipments || 0);
+          const variance = hasCnt ? (actual - cnt) : "";
+          sum1 += actual;
+          if (!hasCnt) extra1++;
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${escapeHtml(r.date)}</td>
+            <td>${escapeHtml(r.sellerSentByFM)}</td>
+            <td>${escapeHtml(cnt)}</td>
+            <td>${escapeHtml(cleanRouteValue(r.route))}</td>
+            <td>${escapeHtml(actual)}</td>
+            <td>${escapeHtml(variance)}</td>
+          `;
+          frag.appendChild(tr);
+        });
+        body1.innerHTML = "";
+        body1.appendChild(frag);
+        setPill("dash1Status", "done", "Live");
+      }
+
+      if (!dash2Rows.length) {
+        body2.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;">No missing sellers.</td></tr>`;
+        setPill("dash2Status", dash1Rows.length ? "done" : "waiting", dash1Rows.length ? "Done" : "Waiting");
+      } else {
+        const frag = document.createDocumentFragment();
+        dash2Rows.forEach(r => {
+          const cnt = Number(r.countOfShipments || 0);
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${escapeHtml(r.date)}</td>
+            <td>${escapeHtml(r.sellerSentByFM)}</td>
+            <td>${escapeHtml(cnt)}</td>
+            <td>${escapeHtml(cleanRouteValue(r.route))}</td>
+            <td>0</td>
+            <td>${escapeHtml(0 - cnt)}</td>
+            <td>Not Collected</td>
+          `;
+          frag.appendChild(tr);
+        });
+        body2.innerHTML = "";
+        body2.appendChild(frag);
+        setPill("dash2Status", "working", `${dash2Rows.length} Not Collected`);
+      }
+
+      document.getElementById("kpi1Rows").textContent = String(dash1Rows.length);
+      document.getElementById("kpi1ActSum").textContent = String(sum1);
+      document.getElementById("kpi1Extra").textContent = String(extra1);
+      document.getElementById("tab3Badge").textContent = `(${dash1Rows.length + dash2Rows.length})`;
     }
 
     async function runReconcile() {
       clearMessages();
-      persistKey(false);
-      const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
-      if (!apiKey) return showError("أدخل Gemini API Key أولاً.");
+      const apiKey = getApiKey();
+      if (!apiKey) return showError("أدخل أو فك قفل Gemini API Key أولاً.");
 
       if (!actualRows.length && (actualPaste.value.trim() || courierArabicPaste.value.trim() || actualFiles.length)) {
         await parseActual(true);
@@ -1044,13 +1202,23 @@
       if (!fmRows.length && !actualRows.length) return showError("ارفع بيانات FM أو رسائل المندوب / الشيت أولاً.");
 
       const dateVal = reportDate.value || new Date().toISOString().slice(0, 10);
-      const { matched, unmatchedFm, remainingActual } = buildDeterministicMatch(fmRows, actualRows, dateVal);
+      const { collected, notCollected, remainingActual, unmatchedFm } = buildDualMatch(fmRows, actualRows, dateVal);
 
-      const cacheKey = JSON.stringify({ dateVal, fm: unmatchedFm.map(u => u.entry), act: remainingActual });
+      if (!remainingActual.length) {
+        dash1Rows = collected;
+        dash2Rows = notCollected;
+        renderDualDashboards();
+        openTab("tab3");
+        showNote("تمت المطابقة بالكامل بدون حاجة لطلب AI إضافي.");
+        return;
+      }
+
+      const cacheKey = JSON.stringify({ dateVal, fm: unmatchedFm, act: remainingActual });
       if (reconcileCache.has(cacheKey)) {
-        finalRows = [...matched, ...reconcileCache.get(cacheKey)];
-        renderFinal();
-        setPill("finalStatus", "done", "Done");
+        const cached = reconcileCache.get(cacheKey);
+        dash1Rows = cached.dash1Rows;
+        dash2Rows = cached.dash2Rows;
+        renderDualDashboards();
         openTab("tab3");
         showNote("Done من الكاش الفوري.");
         return;
@@ -1059,40 +1227,59 @@
       const btn = document.getElementById("reconcileBtn");
       const btn2 = document.getElementById("runReconcileBtn");
       btn.disabled = btn2.disabled = true;
-      setPill("finalStatus", "working", "Working");
+      setPill("dash1Status", "working", "AI Matching...");
 
       try {
-        let aiRows = [];
-        if (unmatchedFm.length || remainingActual.length) {
-          const prompt = `
-Fast Arabic/English shipment reconciliation.
-Match REMAINING_ACTUAL sellers to FM_REMAINING sellers (add actualCount to matched FM seller; keep FM route only, never invent addresses).
-Unmatched FM sellers -> actualNuShipments: 0.
-Unmatched ACTUAL sellers (not in FM) -> countOfShipments: "", variance: "".
-Return ONLY JSON array of {"date":"${dateVal}","sellerSentByFM":string,"countOfShipments":number|string,"route":string,"actualNuShipments":number,"variance":number|string}.
-FM_REMAINING:${JSON.stringify(unmatchedFm.map(u => u.entry))}
+        const prompt = `
+Match Arabic/English remaining actual sellers to unmatched FM sellers.
+- If matched: set countOfShipments from FM, route from FM only, actualNuShipments = actualCount, variance = actualNuShipments - countOfShipments, status = "collected".
+- If NOT in FM: set countOfShipments = "", variance = "", route = "", status = "extra".
+Return ONLY JSON array of {"sellerSentByFM":string,"fmMatchName":string,"countOfShipments":number|string,"route":string,"actualNuShipments":number,"status":"collected"|"extra"}.
+UNMATCHED_FM:${JSON.stringify(unmatchedFm)}
 REMAINING_ACTUAL:${JSON.stringify(remainingActual)}
 `.trim();
-          const parsed = await callGeminiWithRetry([{ text: prompt }], apiKey);
-          if (Array.isArray(parsed)) {
-            aiRows = parsed.map(r => {
-              const isExtra = r.countOfShipments === "" || r.countOfShipments === null || r.countOfShipments === undefined;
-              if (isExtra) {
-                return { date: r.date || dateVal, sellerSentByFM: r.sellerSentByFM ?? "", countOfShipments: "", route: cleanRouteValue(r.route ?? ""), actualNuShipments: Number(r.actualNuShipments ?? 0), variance: "" };
-              }
-              const cnt = Number(r.countOfShipments ?? 0);
-              const actual = Number(r.actualNuShipments ?? 0);
-              return { date: r.date || dateVal, sellerSentByFM: r.sellerSentByFM ?? "", countOfShipments: cnt, route: cleanRouteValue(r.route ?? ""), actualNuShipments: actual, variance: actual - cnt };
-            });
+        const parsed = await callGeminiWithRetry([{ text: prompt }], apiKey);
+        const matchedKeys = new Set();
+        const aiExtra = [];
+        const aiCollected = [];
+
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (item.status === "collected" && item.fmMatchName) {
+              const k = normalizeSellerName(item.fmMatchName);
+              matchedKeys.add(k);
+              const fmEntry = unmatchedFm.find(u => normalizeSellerName(u.sellerSentByFM) === k);
+              const cnt = Number(fmEntry ? fmEntry.countOfShipments : (item.countOfShipments || 0));
+              const actual = Number(item.actualNuShipments || 0);
+              aiCollected.push({
+                date: dateVal,
+                sellerSentByFM: fmEntry ? fmEntry.sellerSentByFM : item.fmMatchName,
+                countOfShipments: cnt,
+                route: cleanRouteValue(fmEntry ? fmEntry.route : item.route),
+                actualNuShipments: actual,
+                variance: actual - cnt
+              });
+            } else {
+              aiExtra.push({
+                date: dateVal,
+                sellerSentByFM: item.sellerSentByFM ?? "",
+                countOfShipments: "",
+                route: "",
+                actualNuShipments: Number(item.actualNuShipments || 0),
+                variance: ""
+              });
+            }
           }
         }
 
-        reconcileCache.set(cacheKey, aiRows);
-        finalRows = [...matched, ...aiRows];
-        renderFinal();
-        setPill("finalStatus", "done", "Done");
+        const baseCollected = collected.filter(r => r.countOfShipments !== "");
+        dash1Rows = [...baseCollected, ...aiCollected, ...aiExtra];
+        dash2Rows = notCollected.filter(r => !matchedKeys.has(normalizeSellerName(r.sellerSentByFM)));
+
+        reconcileCache.set(cacheKey, { dash1Rows, dash2Rows });
+        renderDualDashboards();
         openTab("tab3");
-        showNote(`Done: تمت المطابقة (${finalRows.length} صف).`);
+        showNote(`Done: تم تكميل المطابقة بالـ AI.`);
       } catch (e) {
         showError("خطأ في المطابقة: " + e.message);
       } finally {
@@ -1100,73 +1287,48 @@ REMAINING_ACTUAL:${JSON.stringify(remainingActual)}
       }
     }
 
-    function renderFinal() {
-      const tbody = document.getElementById("finalTableBody");
-      const lines = ["Date\tSeller Sent By FM\tCount of Shipments\tRoute\tActual Nu Shipments\tVariance"];
-      let fmSum = 0, actSum = 0, extraCnt = 0;
+    function rowsToTsv(rows, includeNote = false) {
+      const headers = includeNote
+        ? ["Date", "Seller Sent By FM", "Count of Shipments", "Route", "Actual Nu Shipments", "Variance", "Note"]
+        : ["Date", "Seller Sent By FM", "Count of Shipments", "Route", "Actual Nu Shipments", "Variance"];
+      const lines = [headers.join("\t")];
+      rows.forEach(r => {
+        const hasCnt = r.countOfShipments !== "" && r.countOfShipments !== null && r.countOfShipments !== undefined;
+        const cnt = hasCnt ? Number(r.countOfShipments) : "";
+        const actual = Number(r.actualNuShipments || 0);
+        const variance = hasCnt ? (actual - cnt) : "";
+        const base = [r.date, r.sellerSentByFM, cnt, cleanRouteValue(r.route), actual, variance];
+        if (includeNote) base.push("Not Collected");
+        lines.push(base.join("\t"));
+      });
+      return lines.join("\n");
+    }
 
-      if (!finalRows.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;">Waiting for FM & Actual data...</td></tr>`;
-      } else {
-        const frag = document.createDocumentFragment();
-        finalRows.forEach(r => {
-          const d = r.date || reportDate.value;
-          const seller = r.sellerSentByFM ?? "";
-          const hasCnt = r.countOfShipments !== "" && r.countOfShipments !== null && r.countOfShipments !== undefined;
-          const cnt = hasCnt ? Number(r.countOfShipments) : "";
-          const route = cleanRouteValue(r.route ?? "");
-          const actual = r.actualNuShipments === "" || r.actualNuShipments === undefined ? 0 : Number(r.actualNuShipments);
-          const variance = hasCnt ? (actual - cnt) : "";
-
-          if (hasCnt) fmSum += cnt; else extraCnt++;
-          actSum += actual;
-
-          lines.push(`${d}\t${seller}\t${cnt}\t${route}\t${actual}\t${variance}`);
-          const tr = document.createElement("tr");
-          tr.innerHTML = `
-            <td>${escapeHtml(d)}</td>
-            <td>${escapeHtml(seller)}</td>
-            <td>${escapeHtml(cnt)}</td>
-            <td>${escapeHtml(route)}</td>
-            <td>${escapeHtml(actual)}</td>
-            <td>${escapeHtml(variance)}</td>
-          `;
-          frag.appendChild(tr);
-        });
-        tbody.innerHTML = "";
-        tbody.appendChild(frag);
-      }
-
-      document.getElementById("finalTextView").textContent = lines.join("\n");
-      document.getElementById("kpiFmSum").textContent = String(fmSum);
-      document.getElementById("kpiActSum").textContent = String(actSum);
-      document.getElementById("kpiExtra").textContent = String(extraCnt);
-      document.getElementById("finalSummary").textContent = `عدد الصفوف: ${finalRows.length}`;
-      document.getElementById("tab3Badge").textContent = `(${finalRows.length})`;
+    function downloadTsvAsCsv(tsv, filename) {
+      const csv = tsv.split("\n").map(line => line.split("\t").map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
     }
 
     document.getElementById("runReconcileBtn").addEventListener("click", runReconcile);
     document.getElementById("reconcileBtn").addEventListener("click", runReconcile);
 
-    document.getElementById("toggleFinalViewBtn").addEventListener("click", () => {
-      finalShowText = !finalShowText;
-      document.getElementById("finalTableWrap").style.display = finalShowText ? "none" : "block";
-      document.getElementById("finalTextView").style.display = finalShowText ? "block" : "none";
+    document.getElementById("copyDash1Btn").addEventListener("click", () => {
+      navigator.clipboard.writeText(rowsToTsv(dash1Rows, false));
+      showNote("تم نسخ جدول 1 (المستلم + الإضافي).");
     });
-
-    document.getElementById("copyFinalBtn").addEventListener("click", () => {
-      navigator.clipboard.writeText(document.getElementById("finalTextView").textContent);
-      showNote("تم نسخ الجدول (جاهز للصق في Excel).");
+    document.getElementById("copyDash2Btn").addEventListener("click", () => {
+      navigator.clipboard.writeText(rowsToTsv(dash2Rows, true));
+      showNote("تم نسخ جدول 2 (Not Collected).");
     });
-
-    document.getElementById("downloadCsvBtn").addEventListener("click", () => {
-      const tsv = document.getElementById("finalTextView").textContent;
-      const csv = tsv.split("\n").map(line => line.split("\t").map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `shipment-reconciliation-${reportDate.value || "report"}.csv`;
-      a.click();
+    document.getElementById("downloadCsv1Btn").addEventListener("click", () => {
+      downloadTsvAsCsv(rowsToTsv(dash1Rows, false), `collected-${reportDate.value || "report"}.csv`);
+    });
+    document.getElementById("downloadCsv2Btn").addEventListener("click", () => {
+      downloadTsvAsCsv(rowsToTsv(dash2Rows, true), `not-collected-${reportDate.value || "report"}.csv`);
     });
   </script>
 </body>
