@@ -6,7 +6,6 @@ const TURBO_CONFIG = Object.freeze({
   batchSize: 3,
   initialConcurrency: 6,
   minConcurrency: 2,
-  maxConcurrency: 10,
   maxImageDim: 680,
   imageQuality: 0.58,
   requestTimeoutMs: 18000,
@@ -14,41 +13,35 @@ const TURBO_CONFIG = Object.freeze({
   previewLimit: 200
 });
 
-const apiKeyInput = document.getElementById("apiKeyInput");
-const toggleKeyVisBtn = document.getElementById("toggleKeyVisBtn");
-const pinKeyBtn = document.getElementById("pinKeyBtn");
-const keyStatus = document.getElementById("keyStatus");
-const reportDate = document.getElementById("reportDate");
-const errorBox = document.getElementById("errorBox");
-const noteBox = document.getElementById("noteBox");
+const $ = (id) => document.getElementById(id);
+
+const apiKeyInput = $("apiKeyInput");
+const toggleKeyVisBtn = $("toggleKeyVisBtn");
+const pinKeyBtn = $("pinKeyBtn");
+const keyStatus = $("keyStatus");
+const reportDate = $("reportDate");
+const errorBox = $("errorBox");
+const noteBox = $("noteBox");
 
 if (reportDate) reportDate.value = new Date().toISOString().slice(0, 10);
 
-function getActiveApiKey() {
-  return (apiKeyInput?.value || localStorage.getItem(PINNED_KEY_STORAGE) || "").trim();
-}
+const getActiveApiKey = () =>
+  (apiKeyInput?.value || localStorage.getItem(PINNED_KEY_STORAGE) || "").trim();
 
 function updateKeyStatus() {
   const pinned = (localStorage.getItem(PINNED_KEY_STORAGE) || "").trim();
-  const active = getActiveApiKey();
   if (!keyStatus || !pinKeyBtn) return;
 
   if (pinned) {
     pinKeyBtn.className = "btn btn-ok";
     pinKeyBtn.textContent = "مثبّت ✓";
-    keyStatus.textContent = `المفتاح مثبّت في المتصفح (${pinned.slice(0, 6)}••••${pinned.slice(-4)}) ويبقى بعد Refresh • وضع Turbo Batch.`;
-  } else if (active) {
-    pinKeyBtn.className = "btn btn-primary";
-    pinKeyBtn.textContent = "تثبيت المفتاح";
-    keyStatus.textContent = "المفتاح مكتوب مؤقتاً — اضغط «تثبيت المفتاح» ليبقى بعد Refresh.";
-  } else if (typeof window.proxyCallGemini === "function") {
-    pinKeyBtn.className = "btn btn-primary";
-    pinKeyBtn.textContent = "تثبيت المفتاح";
-    keyStatus.textContent = "سيستخدم Proxy المتاح إن لم تثبّت مفتاح AIza.";
+    keyStatus.textContent = `المفتاح مثبّت (${pinned.slice(0, 6)}••••${pinned.slice(-4)}) • Turbo Batch.`;
   } else {
     pinKeyBtn.className = "btn btn-primary";
     pinKeyBtn.textContent = "تثبيت المفتاح";
-    keyStatus.textContent = "الصق مفتاح Gemini API (AIza...) واضغط «تثبيت المفتاح».";
+    keyStatus.textContent = getActiveApiKey()
+      ? "مفتاح مؤقت — اضغط «تثبيت المفتاح» ليبقى بعد Refresh."
+      : "الصق مفتاح Gemini API (AIza...) واضغط «تثبيت المفتاح».";
   }
 }
 
@@ -58,69 +51,56 @@ updateKeyStatus();
 
 toggleKeyVisBtn?.addEventListener("click", () => {
   if (!apiKeyInput) return;
-  const isHidden = apiKeyInput.type === "password";
-  apiKeyInput.type = isHidden ? "text" : "password";
-  toggleKeyVisBtn.textContent = isHidden ? "إخفاء" : "إظهار";
+  const hidden = apiKeyInput.type === "password";
+  apiKeyInput.type = hidden ? "text" : "password";
+  toggleKeyVisBtn.textContent = hidden ? "إخفاء" : "إظهار";
 });
 
 pinKeyBtn?.addEventListener("click", () => {
   clearMessages();
   const key = apiKeyInput?.value.trim() || "";
-  if (!key) return showError("الصق مفتاح Gemini API أولاً قبل التثبيت.");
+  if (!key) return showError("الصق مفتاح Gemini API أولاً.");
   localStorage.setItem(PINNED_KEY_STORAGE, key);
   updateKeyStatus();
-  showNote("تم تثبيت المفتاح بنجاح وسيبقى بعد عمل Refresh.");
+  showNote("تم تثبيت المفتاح.");
 });
 
-document.getElementById("clearKeyBtn")?.addEventListener("click", () => {
+$("clearKeyBtn")?.addEventListener("click", () => {
   clearMessages();
   localStorage.removeItem(PINNED_KEY_STORAGE);
   if (apiKeyInput) apiKeyInput.value = "";
   updateKeyStatus();
-  showNote("تم فك تثبيت ومسح المفتاح.");
+  showNote("تم مسح المفتاح.");
 });
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const escapeHtml = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 function setPill(id, state, text) {
-  const el = document.getElementById(id);
+  const el = $(id);
   if (!el) return;
   el.className = `pill ${state}`;
   el.textContent = text;
 }
 
-function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-
-function showError(msg) {
-  if (!errorBox || !noteBox) return;
-  errorBox.style.display = "block";
-  errorBox.textContent = msg;
-  noteBox.style.display = "none";
+function showMsg(box, other, msg) {
+  if (!box || !other) return;
+  box.style.display = "block";
+  box.textContent = msg;
+  other.style.display = "none";
 }
-
-function showNote(msg) {
-  if (!errorBox || !noteBox) return;
-  noteBox.style.display = "block";
-  noteBox.textContent = msg;
-  errorBox.style.display = "none";
-}
-
+const showError = (msg) => showMsg(errorBox, noteBox, msg);
+const showNote = (msg) => showMsg(noteBox, errorBox, msg);
 function clearMessages() {
   if (errorBox) errorBox.style.display = "none";
   if (noteBox) noteBox.style.display = "none";
 }
 
-function escapeHtml(s) {
-  return String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 function cleanRouteValue(route) {
   const r = String(route ?? "").trim();
-  if (!r) return "";
-  if (/^(ش|شارع|متفرع|الدور|عماره|عمارة|برج|ناصيه|ناصية|امام|بجوار|فوق)\b/i.test(r)) return "";
-  return r.length > 60 ? r.slice(0, 60).trim() : r;
+  if (!r || /^(ش|شارع|متفرع|الدور|عماره|عمارة|برج|ناصيه|ناصية|امام|بجوار|فوق)\b/i.test(r)) return "";
+  return r.slice(0, 60).trim();
 }
 
 let fmFiles = [];
@@ -134,11 +114,11 @@ let dash1Rows = [];
 let dash2Rows = [];
 let saveTimer = null;
 
-const fmFileInput = document.getElementById("fmFileInput");
-const fmDropzone = document.getElementById("fmDropzone");
-const fmThumbs = document.getElementById("fmThumbs");
-const fmCount = document.getElementById("fmCount");
-const fmRetryFailedBtn = document.getElementById("fmRetryFailedBtn");
+const fmFileInput = $("fmFileInput");
+const fmDropzone = $("fmDropzone");
+const fmThumbs = $("fmThumbs");
+const fmCount = $("fmCount");
+const fmRetryFailedBtn = $("fmRetryFailedBtn");
 
 function updateRetryFailedBtn() {
   if (!fmRetryFailedBtn) return;
@@ -149,30 +129,26 @@ function updateRetryFailedBtn() {
 
 function savePersistentState(immediate = false) {
   const write = () => {
-    const baseSnapshot = {
-      v: 1,
+    const snapshot = {
       updatedAt: Date.now(),
       reportDate: reportDate?.value || "",
       activeTab: document.querySelector(".tab-btn.active")?.dataset.tab || "tab1",
-      autoExtract: Boolean(document.getElementById("fmAutoExtract")?.checked),
-      courierArabicPaste: document.getElementById("courierArabicPaste")?.value || "",
-      actualPaste: document.getElementById("actualPaste")?.value || "",
+      autoExtract: Boolean($("fmAutoExtract")?.checked),
+      courierArabicPaste: $("courierArabicPaste")?.value || "",
+      actualPaste: $("actualPaste")?.value || "",
       fmRows,
       failedFileIndices,
       actualRows,
       dash1Rows,
       dash2Rows
     };
-
     try {
-      localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(baseSnapshot));
+      localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
       try {
         localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify({
-          v: 1,
-          updatedAt: Date.now(),
-          reportDate: baseSnapshot.reportDate,
-          activeTab: baseSnapshot.activeTab,
+          reportDate: snapshot.reportDate,
+          activeTab: snapshot.activeTab,
           fmRows,
           actualRows,
           dash1Rows,
@@ -182,13 +158,9 @@ function savePersistentState(immediate = false) {
     }
   };
 
-  if (immediate) {
-    clearTimeout(saveTimer);
-    write();
-    return;
-  }
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(write, 250);
+  if (immediate) write();
+  else saveTimer = setTimeout(write, 250);
 }
 
 function loadPersistentState() {
@@ -197,20 +169,11 @@ function loadPersistentState() {
     if (!raw) return;
     const s = JSON.parse(raw);
     if (s.reportDate && reportDate) reportDate.value = s.reportDate;
-    if (typeof s.autoExtract === "boolean") {
-      const cb = document.getElementById("fmAutoExtract");
-      if (cb) cb.checked = s.autoExtract;
-    }
-    if (typeof s.courierArabicPaste === "string") {
-      const ta = document.getElementById("courierArabicPaste");
-      if (ta) ta.value = s.courierArabicPaste;
-    }
-    if (typeof s.actualPaste === "string") {
-      const ta = document.getElementById("actualPaste");
-      if (ta) ta.value = s.actualPaste;
-    }
+    if (typeof s.autoExtract === "boolean" && $("fmAutoExtract")) $("fmAutoExtract").checked = s.autoExtract;
+    if (typeof s.courierArabicPaste === "string" && $("courierArabicPaste")) $("courierArabicPaste").value = s.courierArabicPaste;
+    if (typeof s.actualPaste === "string" && $("actualPaste")) $("actualPaste").value = s.actualPaste;
     if (Array.isArray(s.failedFileIndices)) {
-      failedFileIndices = s.failedFileIndices.filter(n => Number.isInteger(n) && n >= 0);
+      failedFileIndices = s.failedFileIndices.filter((n) => Number.isInteger(n) && n >= 0);
       updateRetryFailedBtn();
     }
     if (Array.isArray(s.fmRows)) {
@@ -232,19 +195,11 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") savePersistentState(true);
 });
 
-document.getElementById("clearSavedDataBtn")?.addEventListener("click", () => {
+$("clearSavedDataBtn")?.addEventListener("click", () => {
   localStorage.removeItem(STATE_STORAGE_KEY);
-  fmFiles = [];
-  fmRowsByFile = [];
-  fmRows = [];
-  failedFileIndices = [];
-  actualRows = [];
-  dash1Rows = [];
-  dash2Rows = [];
-  const courierEl = document.getElementById("courierArabicPaste");
-  const actualEl = document.getElementById("actualPaste");
-  if (courierEl) courierEl.value = "";
-  if (actualEl) actualEl.value = "";
+  fmFiles = fmRowsByFile = fmRows = failedFileIndices = actualRows = dash1Rows = dash2Rows = [];
+  if ($("courierArabicPaste")) $("courierArabicPaste").value = "";
+  if ($("actualPaste")) $("actualPaste").value = "";
   if (fmThumbs) fmThumbs.innerHTML = "";
   if (fmCount) fmCount.textContent = "0 صورة";
   updateRetryFailedBtn();
@@ -253,43 +208,30 @@ document.getElementById("clearSavedDataBtn")?.addEventListener("click", () => {
   renderFm();
   renderActualDash();
   renderFinalDashboards();
-  showNote("تم مسح الداتا المحفوظة (المفتاح المثبّت لم يُمسح).");
+  showNote("تم مسح الداتا المحفوظة (المفتاح لم يُمسح).");
 });
 
-reportDate?.addEventListener("change", () => {
-  renderFinalDashboards();
-  savePersistentState();
-});
-document.getElementById("courierArabicPaste")?.addEventListener("input", () => savePersistentState());
-document.getElementById("actualPaste")?.addEventListener("input", () => savePersistentState());
-document.getElementById("fmAutoExtract")?.addEventListener("change", () => savePersistentState(true));
+reportDate?.addEventListener("change", () => { renderFinalDashboards(); savePersistentState(); });
+$("courierArabicPaste")?.addEventListener("input", () => savePersistentState());
+$("actualPaste")?.addEventListener("input", () => savePersistentState());
+$("fmAutoExtract")?.addEventListener("change", () => savePersistentState(true));
 
 async function compressImageFast(file) {
   const maxDim = TURBO_CONFIG.maxImageDim;
   const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
 
-  if (typeof createImageBitmap === "function") {
+  if (typeof createImageBitmap === "function" && typeof OffscreenCanvas === "function") {
     try {
       const bitmap = await createImageBitmap(file);
       const ratio = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-      const width = Math.max(1, Math.round(bitmap.width * ratio));
-      const height = Math.max(1, Math.round(bitmap.height * ratio));
-
-      if (typeof OffscreenCanvas === "function") {
-        const off = new OffscreenCanvas(width, height);
-        const ctx = off.getContext("2d");
-        ctx.drawImage(bitmap, 0, 0, width, height);
-        bitmap.close();
-        const blob = await off.convertToBlob({ type: mime, quality: TURBO_CONFIG.imageQuality });
-        const buf = await blob.arrayBuffer();
-        let binary = "";
-        const bytes = new Uint8Array(buf);
-        for (let i = 0; i < bytes.length; i += 0x8000) {
-          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-        }
-        return { mimeType: mime, data: btoa(binary) };
-      }
+      const off = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * ratio)), Math.max(1, Math.round(bitmap.height * ratio)));
+      off.getContext("2d").drawImage(bitmap, 0, 0, off.width, off.height);
       bitmap.close();
+      const buf = await (await off.convertToBlob({ type: mime, quality: TURBO_CONFIG.imageQuality })).arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return { mimeType: mime, data: btoa(bin) };
     } catch {}
   }
 
@@ -298,141 +240,108 @@ async function compressImageFast(file) {
     const url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
-      let { width, height } = img;
-      if (width > maxDim || height > maxDim) {
-        const ratio = Math.min(maxDim / width, maxDim / height);
-        width = Math.max(1, Math.round(width * ratio));
-        height = Math.max(1, Math.round(height * ratio));
-      }
+      const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-      const dataUrl = canvas.toDataURL(mime, TURBO_CONFIG.imageQuality);
-      resolve({ mimeType: mime, data: dataUrl.split(",")[1] });
+      canvas.width = Math.max(1, Math.round(img.width * ratio));
+      canvas.height = Math.max(1, Math.round(img.height * ratio));
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve({ mimeType: mime, data: canvas.toDataURL(mime, TURBO_CONFIG.imageQuality).split(",")[1] });
     };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("تعذر قراءة الصورة"));
-    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("تعذر قراءة الصورة")); };
     img.src = url;
   });
 }
 
-function parseJsonLoose(rawText) {
-  const cleaned = String(rawText ?? "").replace(/```json|```/g, "").trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const match = cleaned.match(/(\[[\s\S]*\]|\{[\s\S]*\})/);
-    if (!match) throw new Error("رد Gemini ليس JSON صالحاً.");
-    return JSON.parse(match[1]);
+function parseJsonLoose(raw) {
+  const cleaned = String(raw ?? "").replace(/```json|```/g, "").trim();
+  try { return JSON.parse(cleaned); }
+  catch {
+    const m = cleaned.match(/(\[[\s\S]*\]|\{[\s\S]*\})/);
+    if (!m) throw new Error("رد Gemini ليس JSON صالحاً.");
+    return JSON.parse(m[1]);
   }
-}
-
-async function fetchWithTimeout(url, options, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function callGeminiTurbo(parts) {
-  const apiKey = getActiveApiKey();
-  if (apiKey) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${TURBO_CONFIG.model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetchWithTimeout(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json" }
-      })
-    }, TURBO_CONFIG.requestTimeoutMs);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
-    return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
-  }
-
-  if (typeof window.proxyCallGemini === "function") {
-    const data = await window.proxyCallGemini(parts, TURBO_CONFIG.model);
-    return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
-  }
-
-  throw new Error("ثبّت مفتاح Gemini API (AIza...) أولاً.");
 }
 
 async function callGeminiWithRetry(parts) {
-  let lastError;
-  for (let attempt = 0; attempt <= TURBO_CONFIG.retriesMs.length; attempt++) {
+  const apiKey = getActiveApiKey();
+  if (!apiKey) throw new Error("ثبّت مفتاح Gemini API (AIza...) أولاً.");
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${TURBO_CONFIG.model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  let lastErr;
+
+  for (let i = 0; i <= TURBO_CONFIG.retriesMs.length; i++) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), TURBO_CONFIG.requestTimeoutMs);
     try {
-      return await callGeminiTurbo(parts);
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }),
+        signal: ctrl.signal
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
     } catch (err) {
-      lastError = err;
-      const msg = String(err?.message || "");
-      const retryable = /high demand|overloaded|rate|quota|429|503|500|fetch|network|abort/i.test(msg);
-      if (!retryable || attempt === TURBO_CONFIG.retriesMs.length) break;
-      await sleep(TURBO_CONFIG.retriesMs[attempt]);
+      lastErr = err;
+      if (!/429|503|500|rate|quota|overloaded|fetch|network|abort/i.test(String(err?.message || "")) || i === TURBO_CONFIG.retriesMs.length) break;
+      await sleep(TURBO_CONFIG.retriesMs[i]);
+    } finally {
+      clearTimeout(t);
     }
   }
-  throw lastError;
+  throw lastErr;
 }
-
-document.querySelectorAll(".tab-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.tab)?.classList.add("active");
-    savePersistentState(true);
-  });
-});
 
 function openTab(id) {
-  const btn = document.querySelector(`.tab-btn[data-tab="${id}"]`);
-  if (!btn) return;
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-  btn.classList.add("active");
-  document.getElementById(id)?.classList.add("active");
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === id));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === id));
+}
+document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => { openTab(b.dataset.tab); savePersistentState(true); }));
+$("goTab2Btn")?.addEventListener("click", () => openTab("tab2"));
+
+function bindUploadZone({ pickId, inputId, dropId, onFiles }) {
+  const pick = $(pickId), input = $(inputId), drop = $(dropId);
+  if (pick && input && !pick.dataset.bound) {
+    pick.dataset.bound = "1";
+    pick.addEventListener("click", (e) => { e.preventDefault(); input.value = ""; input.click(); });
+  }
+  if (input && !input.dataset.bound) {
+    input.dataset.bound = "1";
+    input.addEventListener("change", (e) => { onFiles(e.target.files); e.target.value = ""; });
+  }
+  if (drop && !drop.dataset.bound) {
+    drop.dataset.bound = "1";
+    ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("dragover"); }));
+    ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("dragover"); }));
+    drop.addEventListener("drop", (e) => onFiles(e.dataTransfer?.files));
+  }
 }
 
-document.getElementById("goTab2Btn")?.addEventListener("click", () => openTab("tab2"));
-
-document.getElementById("fmPickBtn")?.addEventListener("click", () => fmFileInput?.click());
-fmFileInput?.addEventListener("change", e => {
-  addFmFiles(e.target.files);
-  fmFileInput.value = "";
+bindUploadZone({ pickId: "fmPickBtn", inputId: "fmFileInput", dropId: "fmDropzone", onFiles: addFmFiles });
+bindUploadZone({
+  pickId: "actPickBtn",
+  inputId: "actFileInput",
+  dropId: "actDropzone",
+  onFiles: (files) => {
+    const arr = Array.from(files || []);
+    const imgs = arr.filter((f) => f.type.startsWith("image/"));
+    if (imgs.length) addFmFiles(imgs);
+    if ($("actFilesInfo") && arr.length) $("actFilesInfo").textContent = arr.map((f) => f.name).join(" ، ");
+  }
 });
-
-["dragenter", "dragover"].forEach(ev => {
-  fmDropzone?.addEventListener(ev, e => {
-    e.preventDefault();
-    fmDropzone.classList.add("dragover");
-  });
-});
-["dragleave", "drop"].forEach(ev => {
-  fmDropzone?.addEventListener(ev, e => {
-    e.preventDefault();
-    fmDropzone.classList.remove("dragover");
-  });
-});
-fmDropzone?.addEventListener("drop", e => addFmFiles(e.dataTransfer.files));
 
 function addFmFiles(list) {
-  const imgs = Array.from(list || []).filter(f => f.type.startsWith("image/"));
+  const imgs = Array.from(list || []).filter((f) => f.type.startsWith("image/"));
   if (!imgs.length) return;
-  const startIndex = fmFiles.length;
+  const start = fmFiles.length;
   fmFiles = [...fmFiles, ...imgs];
   fmRowsByFile = [...fmRowsByFile, ...new Array(imgs.length).fill(null)];
   if (fmCount) fmCount.textContent = `${fmFiles.length} صورة`;
   setPill("fmUploadStatus", "waiting", "Ready");
 
   const frag = document.createDocumentFragment();
-  imgs.forEach(f => {
+  imgs.forEach((f) => {
     const d = document.createElement("div");
     d.className = "thumb";
     const img = document.createElement("img");
@@ -442,17 +351,11 @@ function addFmFiles(list) {
   });
   fmThumbs?.appendChild(frag);
 
-  if (document.getElementById("fmAutoExtract")?.checked) {
-    const newIndices = imgs.map((_, i) => startIndex + i);
-    extractFmIndices(newIndices);
-  }
+  if ($("fmAutoExtract")?.checked) extractFmIndices(imgs.map((_, i) => start + i));
 }
 
-document.getElementById("fmClearBtn")?.addEventListener("click", () => {
-  fmFiles = [];
-  fmRowsByFile = [];
-  fmRows = [];
-  failedFileIndices = [];
+$("fmClearBtn")?.addEventListener("click", () => {
+  fmFiles = fmRowsByFile = fmRows = failedFileIndices = [];
   updateRetryFailedBtn();
   if (fmThumbs) fmThumbs.innerHTML = "";
   if (fmCount) fmCount.textContent = "0 صورة";
@@ -463,15 +366,13 @@ document.getElementById("fmClearBtn")?.addEventListener("click", () => {
   clearMessages();
 });
 
-function fmToTsv() {
-  return [
-    "Seller Name\tRoute\tShipment Count",
-    ...fmRows.map(r => `${r.sellerName ?? ""}\t${cleanRouteValue(r.route ?? r.zone ?? "")}\t${Number(r.shipmentCount || 0)}`)
-  ].join("\n");
-}
+const fmToTsv = () => [
+  "Seller Name\tRoute\tShipment Count",
+  ...fmRows.map((r) => `${r.sellerName ?? ""}\t${cleanRouteValue(r.route ?? r.zone ?? "")}\t${Number(r.shipmentCount || 0)}`)
+].join("\n");
 
 function renderFm() {
-  const tbody = document.getElementById("fmTableBody");
+  const tbody = $("fmTableBody");
   if (!tbody) return;
   const routes = new Set();
   let sum = 0;
@@ -480,7 +381,7 @@ function renderFm() {
     tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>`;
   } else {
     const frag = document.createDocumentFragment();
-    fmRows.slice(0, TURBO_CONFIG.previewLimit).forEach(r => {
+    fmRows.slice(0, TURBO_CONFIG.previewLimit).forEach((r) => {
       const c = Number(r.shipmentCount || 0);
       sum += c;
       const route = cleanRouteValue(r.route ?? r.zone ?? "");
@@ -489,62 +390,45 @@ function renderFm() {
       tr.innerHTML = `<td>${escapeHtml(r.sellerName ?? "")}</td><td>${escapeHtml(route)}</td><td>${escapeHtml(c)}</td>`;
       frag.appendChild(tr);
     });
-    tbody.innerHTML = "";
-    tbody.appendChild(frag);
+    tbody.replaceChildren(frag);
   }
 
-  const textView = document.getElementById("fmTextView");
-  if (textView) textView.textContent = fmToTsv();
-  const rowsEl = document.getElementById("fmRowsCount");
-  const sumEl = document.getElementById("fmSumCount");
-  const routesEl = document.getElementById("fmRoutesCount");
-  if (rowsEl) rowsEl.textContent = String(fmRows.length);
-  if (sumEl) sumEl.textContent = String(sum);
-  if (routesEl) routesEl.textContent = String(routes.size);
+  if ($("fmTextView")) $("fmTextView").textContent = fmToTsv();
+  if ($("fmRowsCount")) $("fmRowsCount").textContent = String(fmRows.length);
+  if ($("fmSumCount")) $("fmSumCount").textContent = String(sum);
+  if ($("fmRoutesCount")) $("fmRoutesCount").textContent = String(routes.size);
 }
 
 function rebuildFmRows(scheduleOnly = false) {
   if (scheduleOnly) {
     if (renderScheduled) return;
     renderScheduled = true;
-    requestAnimationFrame(() => {
-      renderScheduled = false;
-      rebuildFmRows(false);
-    });
+    requestAnimationFrame(() => { renderScheduled = false; rebuildFmRows(false); });
     return;
   }
   const map = new Map();
-  if (fmRowsByFile.length === 0 && fmRows.length > 0) {
-    fmRows.forEach(item => {
-      const sellerName = String(item?.sellerName ?? "").trim();
-      const route = cleanRouteValue(item?.route ?? "");
-      const count = Number(item?.shipmentCount || 0) || 0;
-      if (sellerName || count) map.set(`${sellerName.toLowerCase()}||${route.toLowerCase()}`, { sellerName, route, shipmentCount: count });
-    });
-  }
-  fmRowsByFile.forEach(list => {
-    if (!Array.isArray(list)) return;
-    list.forEach(item => {
-      const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
-      const route = cleanRouteValue(item?.route ?? item?.zone ?? "");
-      const count = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
-      if (!sellerName && !count) return;
-      const key = `${sellerName.toLowerCase()}||${route.toLowerCase()}`;
-      const prev = map.get(key);
-      if (prev) prev.shipmentCount += count;
-      else map.set(key, { sellerName, route, shipmentCount: count });
-    });
-  });
+  const add = (item) => {
+    const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
+    const route = cleanRouteValue(item?.route ?? item?.zone ?? "");
+    const count = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
+    if (!sellerName && !count) return;
+    const key = `${sellerName.toLowerCase()}||${route.toLowerCase()}`;
+    const prev = map.get(key);
+    if (prev) prev.shipmentCount += count;
+    else map.set(key, { sellerName, route, shipmentCount: count });
+  };
+  if (!fmRowsByFile.length) fmRows.forEach(add);
+  fmRowsByFile.forEach((list) => Array.isArray(list) && list.forEach(add));
   fmRows = Array.from(map.values());
   renderFm();
   savePersistentState();
 }
 
-function chunkIndices(indices, size) {
+const chunkIndices = (arr, size) => {
   const out = [];
-  for (let i = 0; i < indices.length; i += size) out.push(indices.slice(i, i + size));
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
   return out;
-}
+};
 
 async function extractFmIndices(indices) {
   if (!fmFiles.length) return showError("اختر صور FM أولاً.");
@@ -555,63 +439,50 @@ async function extractFmIndices(indices) {
   }
 
   clearMessages();
-  const btn = document.getElementById("fmExtractBtn");
+  const btn = $("fmExtractBtn");
   if (btn) btn.disabled = true;
   if (fmRetryFailedBtn) fmRetryFailedBtn.disabled = true;
   setPill("fmUploadStatus", "working", "Working");
   setPill("fmDashStatus", "working", "Working");
 
-  const job = {
-    chunks: chunkIndices(indices, TURBO_CONFIG.batchSize),
-    total: indices.length,
-    done: 0,
-    errors: []
-  };
+  const job = { chunks: chunkIndices(indices, TURBO_CONFIG.batchSize), total: indices.length, done: 0, errors: [] };
   activeExtractJob = job;
   let concurrency = TURBO_CONFIG.initialConcurrency;
-  const nextFailed = new Set(failedFileIndices.filter(idx => !indices.includes(idx)));
+  const nextFailed = new Set(failedFileIndices.filter((idx) => !indices.includes(idx)));
 
-  const batchPrompt = [
-    "Extract FM rows from EACH image in order.",
-    'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}], ...].',
-    "Short route only, 0 if unreadable."
-  ].join("\n");
+  const prompt = 'Extract FM rows from EACH image in order. Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]]. Short route only, 0 if unreadable.';
 
   async function worker() {
     while (job.chunks.length) {
       const batch = job.chunks.shift();
-      const validItems = [];
-      const parts = [{ text: batchPrompt }];
+      const valid = [];
+      const parts = [{ text: prompt }];
 
       for (const idx of batch) {
-        const file = fmFiles[idx];
-        if (!file) continue;
+        const f = fmFiles[idx];
+        if (!f) continue;
         try {
-          const img = await compressImageFast(file);
+          const img = await compressImageFast(f);
           parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
-          validItems.push(idx);
+          valid.push(idx);
         } catch (err) {
           nextFailed.add(idx);
-          job.errors.push(`${file.name}: ${err?.message || "تعذر ضغط الصورة"}`);
+          job.errors.push(`${f.name}: ${err?.message || "ضغط فشل"}`);
           job.done++;
-          if (fmCount) fmCount.textContent = `${fmFiles.length} صورة (${job.done}/${job.total})`;
         }
       }
-      if (!validItems.length) continue;
+      if (!valid.length) continue;
 
       try {
         const parsed = await callGeminiWithRetry(parts);
-        if (Array.isArray(parsed) && parsed.length === validItems.length && Array.isArray(parsed[0])) {
-          validItems.forEach((idx, i) => {
-            fmRowsByFile[idx] = Array.isArray(parsed[i]) ? parsed[i] : [];
-            nextFailed.delete(idx);
-          });
-        } else if (validItems.length === 1) {
-          fmRowsByFile[validItems[0]] = Array.isArray(parsed) ? parsed : [];
-          nextFailed.delete(validItems[0]);
+        if (Array.isArray(parsed) && parsed.length === valid.length && Array.isArray(parsed[0])) {
+          valid.forEach((idx, i) => { fmRowsByFile[idx] = parsed[i] || []; nextFailed.delete(idx); });
+        } else if (valid.length === 1) {
+          fmRowsByFile[valid[0]] = Array.isArray(parsed) ? parsed : [];
+          nextFailed.delete(valid[0]);
         } else {
-          validItems.forEach(idx => nextFailed.add(idx));
-          job.errors.push(`دفعة (${validItems.length} صور): تنسيق الرد غير مطابق.`);
+          valid.forEach((idx) => nextFailed.add(idx));
+          job.errors.push(`دفعة (${valid.length} صور): تنسيق غير مطابق.`);
         }
         rebuildFmRows(true);
       } catch (err) {
@@ -620,33 +491,25 @@ async function extractFmIndices(indices) {
           concurrency = Math.max(TURBO_CONFIG.minConcurrency, concurrency - 2);
           await sleep(500);
         }
-        validItems.forEach(idx => nextFailed.add(idx));
-        job.errors.push(`دفعة (${validItems.length} صور): ${msg || "فشل الاستخراج"}`);
+        valid.forEach((idx) => nextFailed.add(idx));
+        job.errors.push(`دفعة (${valid.length} صور): ${msg || "فشل"}`);
       } finally {
-        job.done += validItems.length;
+        job.done += valid.length;
         if (fmCount) fmCount.textContent = `${fmFiles.length} صورة (${job.done}/${job.total})`;
       }
     }
   }
 
   try {
-    const workersCount = Math.min(concurrency, Math.max(1, job.chunks.length));
-    await Promise.all(Array.from({ length: workersCount }, worker));
+    await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(1, job.chunks.length)) }, worker));
     failedFileIndices = Array.from(nextFailed);
     updateRetryFailedBtn();
     rebuildFmRows(false);
     savePersistentState(true);
     if (fmCount) fmCount.textContent = `${fmFiles.length} صورة`;
-
-    if (job.errors.length) {
-      setPill("fmUploadStatus", "error", "Failed");
-      setPill("fmDashStatus", fmRows.length ? "done" : "error", fmRows.length ? "Partial" : "Error");
-      showError(job.errors.join("\n"));
-    } else {
-      setPill("fmUploadStatus", "done", "Done");
-      setPill("fmDashStatus", "done", "Done");
-      showNote(`تم استخراج ${fmRows.length} صف من FM.`);
-    }
+    setPill("fmUploadStatus", job.errors.length ? "error" : "done", job.errors.length ? "Failed" : "Done");
+    setPill("fmDashStatus", job.errors.length ? (fmRows.length ? "done" : "error") : "done", job.errors.length ? (fmRows.length ? "Partial" : "Error") : "Done");
+    job.errors.length ? showError(job.errors.join("\n")) : showNote(`تم استخراج ${fmRows.length} صف من FM.`);
   } finally {
     activeExtractJob = null;
     if (btn) btn.disabled = false;
@@ -654,69 +517,43 @@ async function extractFmIndices(indices) {
   }
 }
 
-document.getElementById("fmExtractBtn")?.addEventListener("click", () => {
-  if (!fmFiles.length) return showError("اختر صور FM أولاً.");
-  extractFmIndices(fmFiles.map((_, idx) => idx));
-});
-
-fmRetryFailedBtn?.addEventListener("click", () => {
-  if (!failedFileIndices.length) return;
-  extractFmIndices([...failedFileIndices]);
-});
-
-document.getElementById("fmCopyBtn")?.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(fmToTsv());
-  showNote("تم نسخ جدول FM.");
-});
-
-document.getElementById("toggleFmTextBtn")?.addEventListener("click", () => {
-  const box = document.getElementById("fmTextView");
-  if (box) box.style.display = box.style.display === "none" ? "block" : "none";
-});
+$("fmExtractBtn")?.addEventListener("click", () => fmFiles.length ? extractFmIndices(fmFiles.map((_, i) => i)) : showError("اختر صور FM أولاً."));
+fmRetryFailedBtn?.addEventListener("click", () => failedFileIndices.length && extractFmIndices([...failedFileIndices]));
+$("fmCopyBtn")?.addEventListener("click", async () => { await navigator.clipboard.writeText(fmToTsv()); showNote("تم نسخ جدول FM."); });
+$("toggleFmTextBtn")?.addEventListener("click", () => { const b = $("fmTextView"); if (b) b.style.display = b.style.display === "none" ? "block" : "none"; });
 
 function parseActualText() {
-  const courierText = document.getElementById("courierArabicPaste")?.value || "";
-  const sheetText = document.getElementById("actualPaste")?.value || "";
+  const courierText = $("courierArabicPaste")?.value || "";
+  const sheetText = $("actualPaste")?.value || "";
   const map = new Map();
-  let courierCount = 0;
-  let ignoredReturns = 0;
+  let courierCount = 0, ignoredReturns = 0;
 
-  const addRow = (seller, qty, source) => {
+  const add = (seller, qty, source) => {
     const name = String(seller || "").trim();
     const n = Number(qty) || 0;
     if (!name) return;
-    const k = name.toLowerCase();
-    const prev = map.get(k);
+    const prev = map.get(name.toLowerCase());
     if (prev) prev.actual += n;
-    else map.set(k, { sellerName: name, actual: n, source });
+    else map.set(name.toLowerCase(), { sellerName: name, actual: n, source });
   };
 
-  courierText.split(/\r?\n/).forEach(line => {
+  courierText.split(/\r?\n/).forEach((line) => {
     const t = line.trim();
     if (!t) return;
     if (/مرتجع|return|rtn/i.test(t)) { ignoredReturns++; return; }
     const m = t.match(/^(.+?)[\s:\-–—]+(\d+)$/);
-    if (m) {
-      addRow(m[1], m[2], "Courier");
-      courierCount++;
-    }
+    if (m) { add(m[1], m[2], "Courier"); courierCount++; }
   });
 
-  sheetText.split(/\r?\n/).forEach(line => {
-    const t = line.trim();
-    if (!t) return;
-    const cols = t.split(/\t|,|;/).map(x => x.trim());
-    if (cols.length >= 2) {
-      const qty = Number(cols[cols.length - 1]);
-      if (!Number.isNaN(qty)) addRow(cols.slice(0, -1).join(" "), qty, "Sheet");
-    }
+  sheetText.split(/\r?\n/).forEach((line) => {
+    const cols = line.trim().split(/\t|,|;/).map((x) => x.trim());
+    const qty = Number(cols[cols.length - 1]);
+    if (cols.length >= 2 && !Number.isNaN(qty)) add(cols.slice(0, -1).join(" "), qty, "Sheet");
   });
 
   actualRows = Array.from(map.values());
-  const cEl = document.getElementById("actCourierCount");
-  const rEl = document.getElementById("actIgnoredReturns");
-  if (cEl) cEl.textContent = String(courierCount);
-  if (rEl) rEl.textContent = String(ignoredReturns);
+  if ($("actCourierCount")) $("actCourierCount").textContent = String(courierCount);
+  if ($("actIgnoredReturns")) $("actIgnoredReturns").textContent = String(ignoredReturns);
   setPill("courierStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
   setPill("courierBoxBadge", courierText.trim() ? "done" : "waiting", courierText.trim() ? "Ready" : "Waiting");
   setPill("sheetBoxBadge", sheetText.trim() ? "done" : "waiting", sheetText.trim() ? "Ready" : "Waiting");
@@ -725,39 +562,27 @@ function parseActualText() {
 }
 
 function renderActualDash() {
-  const tbody = document.getElementById("actTableBody");
+  const tbody = $("actTableBody");
   let total = 0;
   if (tbody) {
-    if (!actualRows.length) {
-      tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr>`;
-    } else {
-      tbody.innerHTML = actualRows.slice(0, TURBO_CONFIG.previewLimit).map(r => {
-        total += Number(r.actual || 0);
-        return `<tr><td>${escapeHtml(r.sellerName)}</td><td>${escapeHtml(r.actual)}</td><td>${escapeHtml(r.source)}</td></tr>`;
-      }).join("");
-    }
+    tbody.innerHTML = actualRows.length
+      ? actualRows.slice(0, TURBO_CONFIG.previewLimit).map((r) => {
+          total += Number(r.actual || 0);
+          return `<tr><td>${escapeHtml(r.sellerName)}</td><td>${escapeHtml(r.actual)}</td><td>${escapeHtml(r.source)}</td></tr>`;
+        }).join("")
+      : `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr>`;
   }
-  const totEl = document.getElementById("actTotalQty");
-  if (totEl) totEl.textContent = String(total);
+  if ($("actTotalQty")) $("actTotalQty").textContent = String(total);
   setPill("actDashStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
 }
 
-document.getElementById("parseActualBtn")?.addEventListener("click", () => {
-  parseActualText();
-  savePersistentState(true);
-  showNote(`تم تحليل ${actualRows.length} صف من الداتا الفعلية.`);
-});
-
-document.getElementById("actClearBtn")?.addEventListener("click", () => {
-  const cEl = document.getElementById("courierArabicPaste");
-  const aEl = document.getElementById("actualPaste");
-  if (cEl) cEl.value = "";
-  if (aEl) aEl.value = "";
+$("parseActualBtn")?.addEventListener("click", () => { parseActualText(); savePersistentState(true); showNote(`تم تحليل ${actualRows.length} صف.`); });
+$("actClearBtn")?.addEventListener("click", () => {
+  if ($("courierArabicPaste")) $("courierArabicPaste").value = "";
+  if ($("actualPaste")) $("actualPaste").value = "";
   actualRows = [];
-  const ccEl = document.getElementById("actCourierCount");
-  const irEl = document.getElementById("actIgnoredReturns");
-  if (ccEl) ccEl.textContent = "0";
-  if (irEl) irEl.textContent = "0";
+  if ($("actCourierCount")) $("actCourierCount").textContent = "0";
+  if ($("actIgnoredReturns")) $("actIgnoredReturns").textContent = "0";
   renderActualDash();
   savePersistentState(true);
 });
@@ -765,43 +590,24 @@ document.getElementById("actClearBtn")?.addEventListener("click", () => {
 function runLocalReconcile() {
   parseActualText();
   const dateVal = reportDate?.value || "";
-  const actualMap = new Map(actualRows.map(r => [r.sellerName.toLowerCase(), r]));
-  const seenActual = new Set();
+  const actualMap = new Map(actualRows.map((r) => [r.sellerName.toLowerCase(), r]));
+  const seen = new Set();
+  dash1Rows = []; dash2Rows = [];
 
-  dash1Rows = [];
-  dash2Rows = [];
-
-  fmRows.forEach(fm => {
+  fmRows.forEach((fm) => {
     const key = String(fm.sellerName || "").toLowerCase();
     const fmCount = Number(fm.shipmentCount || 0);
     const match = actualMap.get(key);
     const actualCount = match ? Number(match.actual || 0) : 0;
-    if (match) seenActual.add(key);
-
-    const row = {
-      date: dateVal,
-      seller: fm.sellerName,
-      fmCount,
-      route: cleanRouteValue(fm.route || ""),
-      actual: actualCount,
-      variance: actualCount - fmCount,
-      note: actualCount === 0 ? "Not Collected" : ""
-    };
-    if (actualCount > 0) dash1Rows.push(row);
-    else dash2Rows.push(row);
+    if (match) seen.add(key);
+    const row = { date: dateVal, seller: fm.sellerName, fmCount, route: cleanRouteValue(fm.route || ""), actual: actualCount, variance: actualCount - fmCount, note: actualCount === 0 ? "Not Collected" : "" };
+    (actualCount > 0 ? dash1Rows : dash2Rows).push(row);
   });
 
-  actualRows.forEach(act => {
-    const key = act.sellerName.toLowerCase();
-    if (seenActual.has(key)) return;
-    dash1Rows.push({
-      date: dateVal,
-      seller: act.sellerName,
-      fmCount: 0,
-      route: "Extra",
-      actual: Number(act.actual || 0),
-      variance: Number(act.actual || 0)
-    });
+  actualRows.forEach((act) => {
+    if (!seen.has(act.sellerName.toLowerCase())) {
+      dash1Rows.push({ date: dateVal, seller: act.sellerName, fmCount: 0, route: "Extra", actual: Number(act.actual || 0), variance: Number(act.actual || 0) });
+    }
   });
 
   renderFinalDashboards();
@@ -811,80 +617,41 @@ function runLocalReconcile() {
 }
 
 function renderFinalDashboards() {
-  const d1Body = document.getElementById("dash1Body");
-  const d2Body = document.getElementById("dash2Body");
-  let actSum = 0;
-  let extraCount = 0;
+  const d1 = $("dash1Body"), d2 = $("dash2Body");
+  let actSum = 0, extraCount = 0;
 
-  if (d1Body) {
-    if (!dash1Rows.length) {
-      d1Body.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;">Waiting for collected sellers...</td></tr>`;
-    } else {
-      d1Body.innerHTML = dash1Rows.map(r => {
-        actSum += Number(r.actual || 0);
-        if (Number(r.fmCount || 0) === 0) extraCount++;
-        return `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.seller)}</td><td>${escapeHtml(r.fmCount)}</td><td>${escapeHtml(r.route)}</td><td>${escapeHtml(r.actual)}</td><td>${escapeHtml(r.variance)}</td></tr>`;
-      }).join("");
-    }
+  if (d1) {
+    d1.innerHTML = dash1Rows.length
+      ? dash1Rows.map((r) => {
+          actSum += Number(r.actual || 0);
+          if (Number(r.fmCount || 0) === 0) extraCount++;
+          return `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.seller)}</td><td>${escapeHtml(r.fmCount)}</td><td>${escapeHtml(r.route)}</td><td>${escapeHtml(r.actual)}</td><td>${escapeHtml(r.variance)}</td></tr>`;
+        }).join("")
+      : `<tr><td colspan="6" class="muted" style="text-align:center;">Waiting for collected sellers...</td></tr>`;
+  }
+  if (d2) {
+    d2.innerHTML = dash2Rows.length
+      ? dash2Rows.map((r) => `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.seller)}</td><td>${escapeHtml(r.fmCount)}</td><td>${escapeHtml(r.route)}</td><td>${escapeHtml(r.actual)}</td><td>${escapeHtml(r.variance)}</td><td>${escapeHtml(r.note)}</td></tr>`).join("")
+      : `<tr><td colspan="7" class="muted" style="text-align:center;">Waiting for FM sellers...</td></tr>`;
   }
 
-  if (d2Body) {
-    if (!dash2Rows.length) {
-      d2Body.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;">Waiting for FM sellers...</td></tr>`;
-    } else {
-      d2Body.innerHTML = dash2Rows.map(r => (
-        `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.seller)}</td><td>${escapeHtml(r.fmCount)}</td><td>${escapeHtml(r.route)}</td><td>${escapeHtml(r.actual)}</td><td>${escapeHtml(r.variance)}</td><td>${escapeHtml(r.note)}</td></tr>`
-      )).join("");
-    }
-  }
-
-  const k1Rows = document.getElementById("kpi1Rows");
-  const k1Sum = document.getElementById("kpi1ActSum");
-  const k1Extra = document.getElementById("kpi1Extra");
-  const badge = document.getElementById("tab3Badge");
-  if (k1Rows) k1Rows.textContent = String(dash1Rows.length);
-  if (k1Sum) k1Sum.textContent = String(actSum);
-  if (k1Extra) k1Extra.textContent = String(extraCount);
-  if (badge) badge.textContent = `(${dash1Rows.length + dash2Rows.length})`;
-
+  if ($("kpi1Rows")) $("kpi1Rows").textContent = String(dash1Rows.length);
+  if ($("kpi1ActSum")) $("kpi1ActSum").textContent = String(actSum);
+  if ($("kpi1Extra")) $("kpi1Extra").textContent = String(extraCount);
+  if ($("tab3Badge")) $("tab3Badge").textContent = `(${dash1Rows.length + dash2Rows.length})`;
   setPill("dash1Status", dash1Rows.length ? "done" : "waiting", dash1Rows.length ? "Done" : "Waiting");
   setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
 
-  const d1Text = document.getElementById("dash1TextView");
-  const d2Text = document.getElementById("dash2TextView");
-  if (d1Text) {
-    d1Text.textContent = [
-      "Date\tSeller Sent By FM\tCount of Shipments\tRoute\tActual Nu Shipments\tVariance",
-      ...dash1Rows.map(r => `${r.date}\t${r.seller}\t${r.fmCount}\t${r.route}\t${r.actual}\t${r.variance}`)
-    ].join("\n");
-  }
-  if (d2Text) {
-    d2Text.textContent = [
-      "Date\tSeller Sent By FM\tCount of Shipments\tRoute\tActual Nu Shipments\tVariance\tNote",
-      ...dash2Rows.map(r => `${r.date}\t${r.seller}\t${r.fmCount}\t${r.route}\t${r.actual}\t${r.variance}\t${r.note}`)
-    ].join("\n");
-  }
+  if ($("dash1TextView")) $("dash1TextView").textContent = ["Date\tSeller Sent By FM\tCount of Shipments\tRoute\tActual Nu Shipments\tVariance", ...dash1Rows.map((r) => `${r.date}\t${r.seller}\t${r.fmCount}\t${r.route}\t${r.actual}\t${r.variance}`)].join("\n");
+  if ($("dash2TextView")) $("dash2TextView").textContent = ["Date\tSeller Sent By FM\tCount of Shipments\tRoute\tActual Nu Shipments\tVariance\tNote", ...dash2Rows.map((r) => `${r.date}\t${r.seller}\t${r.fmCount}\t${r.route}\t${r.actual}\t${r.variance}\t${r.note}`)].join("\n");
 }
 
-document.getElementById("runReconcileBtn")?.addEventListener("click", runLocalReconcile);
-document.getElementById("reconcileBtn")?.addEventListener("click", runLocalReconcile);
-
-document.getElementById("copyDash1Btn")?.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(document.getElementById("dash1TextView")?.textContent || "");
-  showNote("تم نسخ جدول 1.");
-});
-document.getElementById("copyDash2Btn")?.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(document.getElementById("dash2TextView")?.textContent || "");
-  showNote("تم نسخ جدول 2.");
-});
-document.getElementById("toggleDash1TextBtn")?.addEventListener("click", () => {
-  const el = document.getElementById("dash1TextView");
-  if (el) el.style.display = el.style.display === "none" ? "block" : "none";
-});
-document.getElementById("toggleDash2TextBtn")?.addEventListener("click", () => {
-  const el = document.getElementById("dash2TextView");
-  if (el) el.style.display = el.style.display === "none" ? "block" : "none";
-});
+$("runReconcileBtn")?.addEventListener("click", runLocalReconcile);
+$("reconcileBtn")?.addEventListener("click", runLocalReconcile);
+$("copyDash1Btn")?.addEventListener("click", async () => { await navigator.clipboard.writeText($("dash1TextView")?.textContent || ""); showNote("تم نسخ جدول 1."); });
+$("copyDash2Btn")?.addEventListener("click", async () => { await navigator.clipboard.writeText($("dash2TextView")?.textContent || ""); showNote("تم نسخ جدول 2."); });
+$("toggleDash1TextBtn")?.addEventListener("click", () => { const el = $("dash1TextView"); if (el) el.style.display = el.style.display === "none" ? "block" : "none"; });
+$("toggleDash2TextBtn")?.addEventListener("click", () => { const el = $("dash2TextView"); if (el) el.style.display = el.style.display === "none" ? "block" : "none"; });
 
 function downloadCsv(filename, text) {
   const blob = new Blob(["\uFEFF" + text.replace(/\t/g, ",")], { type: "text/csv;charset=utf-8;" });
@@ -894,7 +661,7 @@ function downloadCsv(filename, text) {
   a.click();
   URL.revokeObjectURL(a.href);
 }
-document.getElementById("downloadCsv1Btn")?.addEventListener("click", () => downloadCsv("dash1.csv", document.getElementById("dash1TextView")?.textContent || ""));
-document.getElementById("downloadCsv2Btn")?.addEventListener("click", () => downloadCsv("dash2.csv", document.getElementById("dash2TextView")?.textContent || ""));
+$("downloadCsv1Btn")?.addEventListener("click", () => downloadCsv("dash1.csv", $("dash1TextView")?.textContent || ""));
+$("downloadCsv2Btn")?.addEventListener("click", () => downloadCsv("dash2.csv", $("dash2TextView")?.textContent || ""));
 
 loadPersistentState();
