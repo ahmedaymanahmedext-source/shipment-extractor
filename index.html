@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مستخرج الشحنات - Shipment Extractor</title>
+  <style>
+    :root {
+      --bg: #f7f4ef;
+      --card: #ffffff;
+      --ink: #1f1d1a;
+      --muted: #6e685f;
+      --line: #e6dfd5;
+      --accent: #d97736;
+      --accent-soft: #fdf2e9;
+      --dark: #18181b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #faf8f5;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+    .container { max-width: 1180px; margin: 24px auto; padding: 0 16px; }
+    .hero { text-align: center; margin-bottom: 24px; }
+    .hero h1 { margin: 8px 0; font-size: 32px; }
+    .hero h1 span { color: var(--accent); }
+    .hero p { margin: 0 auto; max-width: 620px; color: var(--muted); font-size: 14px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .dropzone {
+      border: 2px dashed #d8cbb8;
+      border-radius: 14px;
+      padding: 28px 16px;
+      text-align: center;
+      background: #fcfaf7;
+      cursor: pointer;
+    }
+    .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); }
+    .btn {
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      width: 100%;
+    }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+    .console {
+      background: var(--dark);
+      color: #f4f4f5;
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 240px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      overflow: auto;
+    }
+    table { width: 100%; border-collapse: collapse; background: #fff; color: #111; border-radius: 8px; overflow: hidden; }
+    th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: right; font-size: 13px; }
+    th { background: #f3f4f6; }
+    .summary {
+      margin-top: 12px;
+      background: var(--accent-soft);
+      border: 1px solid #f3d2b8;
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .key-box {
+      margin-top: 16px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    input[type="password"] {
+      flex: 1;
+      min-width: 240px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .sample-bar {
+      margin-top: 18px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="badge"><span class="dot"></span> مدعوم بالذكاء الاصطناعي</div>
+    <div style="font-weight:700;">مستخرج الشحنات <span style="color:var(--muted);font-weight:400;font-size:12px;">SHIPMENT EXTRACTOR</span></div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div style="font-size:13px;color:var(--accent);font-weight:600;">شغل أقل، بيانات أدق</div>
+      <h1>من الصورة إلى إكسل، <span>في خطوة.</span></h1>
+      <p>ارفع صور جداول الشحنات، وخلي الذكاء الاصطناعي يرتّب البيانات لك: أسماء التجار، المناطق، وأعداد الشحنات... جاهزة للنسخ واللصق.</p>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <strong>صور الشحنات</strong>
+          <span id="countBadge" class="badge">0 / 10 صور</span>
+        </div>
+
+        <div id="dropzone" class="dropzone">
+          <p style="margin:0 0 6px;font-weight:700;">اسحب الصور وأفلتها هنا</p>
+          <p style="margin:0 0 12px;color:var(--muted);font-size:12px;">JPG, PNG, WEBP — حتى 10 MB للصورة</p>
+          <button id="pickBtn" class="btn" type="button">اختيار الصور</button>
+          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+        </div>
+
+        <div class="row" style="justify-content:space-between;margin-top:14px;">
+          <label class="row" style="font-size:13px;cursor:pointer;">
+            <input id="autoExtract" type="checkbox" checked />
+            استخراج تلقائي بعد الرفع
+          </label>
+          <button id="clearBtn" class="btn" type="button">مسح الكل</button>
+        </div>
+
+        <div id="thumbs" class="thumbs"></div>
+
+        <div style="margin-top:14px;">
+          <button id="extractBtn" class="btn btn-primary" type="button">استخراج البيانات</button>
+        </div>
+
+        <div class="key-box">
+          <input id="apiKeyInput" type="password" placeholder="أدخل Gemini API Key (يُحفظ محلياً في المتصفح)" />
+          <button id="saveKeyBtn" class="btn" type="button">حفظ المفتاح</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <strong>البيانات المستخرجة</strong>
+          <div class="row">
+            <button id="tabText" class="btn" type="button">نص جاهز للنسخ</button>
+            <button id="tabTable" class="btn" type="button">عرض الجدول</button>
+            <button id="copyBtn" class="btn" type="button">نسخ النتيجة</button>
+          </div>
+        </div>
+
+        <div id="textView" class="console"></div>
+        <div id="tableView" style="display:none;overflow:auto;max-height:300px;"></div>
+
+        <div class="summary">
+          <div>
+            <div style="font-size:12px;color:var(--muted);">إجمالي الشحنات</div>
+            <div id="totalShipments" style="font-size:24px;font-weight:800;">0 <span style="font-size:13px;font-weight:500;">شحنة</span></div>
+          </div>
+          <div id="statusText" style="font-size:12px;color:var(--muted);">جاهز</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sample-bar">
+      <div>
+        <strong>أول مرة تستخدم الأداة؟</strong>
+        <div style="font-size:12px;color:var(--muted);">شوف شكل النتيجة قبل ما ترفع صورك.</div>
+      </div>
+      <button id="sampleBtn" class="btn" type="button">عرض مثال ←</button>
+    </section>
+  </main>
+
+  <script>
+    const MAX_FILES = 10;
+    const MAX_SIZE = 10 * 1024 * 1024;
+    let files = [];
+    let rows = [];
+    let viewMode = 'text';
+
+    const el = (id) => document.getElementById(id);
+    const apiKeyInput = el('apiKeyInput');
+    apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
+
+    el('saveKeyBtn').onclick = () => {
+      localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
+      el('statusText').textContent = 'تم حفظ المفتاح محلياً';
+    };
+
+    function toTSV(data) {
+      const lines = ['Seller Name\tZone\tShipment Count'];
+      let total = 0;
+      for (const r of data) {
+        const count = Number(r.shipment_count) || 0;
+        total += count;
+        lines.push(`${r.seller_name || ''}\t${r.zone || ''}\t${count}`);
+      }
+      lines.push(`Total\t\t${total}`);
+      return { tsv: lines.join('\n'), total };
+    }
+
+    function renderOutput() {
+      const { tsv, total } = toTSV(rows);
+      el('totalShipments').innerHTML = `${total} <span style="font-size:13px;font-weight:500;">شحنة</span>`;
+      el('textView').textContent = tsv;
+
+      const bodyRows = rows.map(r =>
+        `<tr><td>${r.seller_name || ''}</td><td>${r.zone || ''}</td><td>${Number(r.shipment_count) || 0}</td></tr>`
+      ).join('');
+      el('tableView').innerHTML = `
+        <table>
+          <thead><tr><th>Seller Name</th><th>Zone</th><th>Shipment Count</th></tr></thead>
+          <tbody>${bodyRows}<tr><td><strong>Total</strong></td><td></td><td><strong>${total}</strong></td></tr></tbody>
+        </table>`;
+    }
+
+    function renderFiles() {
+      el('countBadge').textContent = `${files.length} / ${MAX_FILES} صور`;
+      el('thumbs').innerHTML = '';
+      files.forEach(f => {
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(f);
+        el('thumbs').appendChild(img);
+      });
+    }
+
+    function addFiles(list) {
+      for (const f of list) {
+        if (files.length >= MAX_FILES) break;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) continue;
+        if (f.size > MAX_SIZE) continue;
+        files.push(f);
+      }
+      renderFiles();
+      if (el('autoExtract').checked && files.length) extractData();
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function extractData() {
+      const apiKey = apiKeyInput.value.trim() || localStorage.getItem('gemini_api_key') || '';
+      if (!apiKey) {
+        el('statusText').textContent = 'أدخل Gemini API Key أولاً';
+        return;
+      }
+      if (!files.length) {
+        el('statusText').textContent = 'اختر صورة واحدة على الأقل';
+        return;
+      }
+
+      el('extractBtn').disabled = true;
+      el('statusText').textContent = 'جاري الاستخراج بالذكاء الاصطناعي...';
+
+      try {
+        const parts = [{
+          text: 'Extract shipment rows from these images. Return ONLY a JSON array of objects with keys: seller_name (string), zone (string, empty string if absent), shipment_count (number).'
+        }];
+
+        for (const f of files) {
+          parts.push({
+            inline_data: { mime_type: f.type, data: await fileToBase64(f) }
+          });
+        }
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          }
+        );
+
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error?.message || 'فشل الطلب');
+
+        const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        const parsed = JSON.parse(rawText);
+        rows = Array.isArray(parsed) ? parsed : [];
+        renderOutput();
+        el('statusText').textContent = 'تم الاستخراج بنجاح';
+      } catch (err) {
+        el('statusText').textContent = `خطأ: ${err.message}`;
+      } finally {
+        el('extractBtn').disabled = false;
+      }
+    }
+
+    el('pickBtn').onclick = () => el('fileInput').click();
+    el('fileInput').onchange = (e) => addFiles(e.target.files);
+    el('clearBtn').onclick = () => { files = []; rows = []; renderFiles(); renderOutput(); };
+    el('extractBtn').onclick = extractData;
+
+    el('dropzone').ondragover = (e) => { e.preventDefault(); el('dropzone').classList.add('drag'); };
+    el('dropzone').ondragleave = () => el('dropzone').classList.remove('drag');
+    el('dropzone').ondrop = (e) => { e.preventDefault(); el('dropzone').classList.remove('drag'); addFiles(e.dataTransfer.files); };
+
+    el('tabText').onclick = () => { viewMode = 'text'; el('textView').style.display = 'block'; el('tableView').style.display = 'none'; };
+    el('tabTable').onclick = () => { viewMode = 'table'; el('textView').style.display = 'none'; el('tableView').style.display = 'block'; };
+
+    el('copyBtn').onclick = async () => {
+      const { tsv } = toTSV(rows);
+      await navigator.clipboard.writeText(tsv);
+      el('statusText').textContent = 'تم النسخ (جاهز للصق في Excel)';
+    };
+
+    el('sampleBtn').onclick = () => {
+      rows = [
+        { seller_name: 'متجر النور', zone: 'القاهرة', shipment_count: 14 },
+        { seller_name: 'براند سارة', zone: '', shipment_count: 9 }
+      ];
+      renderOutput();
+      el('statusText').textContent = 'عرض مثال تجريبي';
+    };
+
+    renderOutput();
+  </script>
+</body>
+</html>
