@@ -17,6 +17,10 @@
       --error-text: #991b1b;
       --ok-bg: #f0fdf4;
       --ok-text: #166534;
+      --wait-bg: #f1f5f9;
+      --wait-text: #475569;
+      --work-bg: #fff7ed;
+      --work-text: #c2410c;
     }
     * { box-sizing: border-box; }
     body {
@@ -83,11 +87,28 @@
       min-width: 0;
       overflow: hidden;
     }
-    .card h2 { margin: 0 0 10px; font-size: 16px; }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card h2 { margin: 0; font-size: 16px; }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .pill.waiting { background: var(--wait-bg); color: var(--wait-text); border-color: #cbd5e1; }
+    .pill.working { background: var(--work-bg); color: var(--work-text); border-color: #fed7aa; }
+    .pill.done { background: var(--ok-bg); color: var(--ok-text); border-color: #bbf7d0; }
     .dropzone {
       border: 2px dashed #cbd5e1;
       border-radius: 12px;
-      padding: 20px;
+      padding: 18px;
       text-align: center;
       background: #f8fafc;
     }
@@ -120,40 +141,45 @@
       font-family: inherit;
     }
     input[type="password"], input[type="text"] { flex: 1; min-width: 220px; }
-    textarea { width: 100%; min-height: 125px; resize: vertical; }
+    textarea { width: 100%; min-height: 110px; resize: vertical; }
     .thumbs {
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
       margin-top: 10px;
-      max-height: 180px;
+      max-height: 160px;
       overflow-y: auto;
     }
     .thumb {
-      width: 68px;
-      height: 68px;
+      width: 64px;
+      height: 64px;
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid var(--border);
       flex: 0 0 auto;
     }
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .output-box {
-      background: #0f172a;
-      color: #e2e8f0;
-      border-radius: 12px;
-      padding: 12px;
-      width: 100%;
-      max-width: 100%;
-      min-height: 165px;
-      max-height: 360px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11.5px;
-      line-height: 1.5;
-      white-space: pre;
+    .mini-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .kpi {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .kpi .val { font-size: 16px; font-weight: 800; color: var(--text); }
+    .kpi .lbl { font-size: 11px; color: var(--muted); }
+    .mini-table-shell {
+      max-height: 320px;
       overflow: auto;
-      direction: ltr;
-      text-align: left;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
     }
     .pivot-shell {
       max-width: 920px;
@@ -183,6 +209,21 @@
       font-weight: 700;
     }
     tbody tr:nth-child(even) { background: #f8fafc; }
+    .output-box {
+      background: #f8fafc;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      max-width: 920px;
+      max-height: 340px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      white-space: pre;
+      overflow: auto;
+      direction: ltr;
+      text-align: left;
+    }
     .error {
       background: var(--error-bg);
       color: var(--error-text);
@@ -212,7 +253,7 @@
   <div class="container">
     <div class="header">
       <h1>مستخرج ومطابق بيانات الشحنات</h1>
-      <span class="badge">Model: gemini-3.5-flash-lite • Live Sync</span>
+      <span class="badge">Model: gemini-3.5-flash-lite • Live Dashboard</span>
     </div>
 
     <div class="card" style="padding:12px 16px;">
@@ -237,7 +278,10 @@
     <div id="tab1" class="tab-panel active">
       <div class="grid">
         <div class="card">
-          <h2>رفع صور FM (بدون حد أقصى)</h2>
+          <div class="card-head">
+            <h2>رفع صور FM</h2>
+            <span id="fmUploadStatus" class="pill waiting">Waiting</span>
+          </div>
           <div id="fmDropzone" class="dropzone">
             <p style="margin:0 0 8px;font-weight:600;">اسحب صور FM وأفلتها هنا</p>
             <button type="button" class="btn btn-secondary" id="fmPickBtn">اختيار الصور</button>
@@ -259,13 +303,33 @@
         </div>
 
         <div class="card">
-          <h2>بيانات FM المستخرجة</h2>
+          <div class="card-head">
+            <h2>داش بورد FM المستخرجة</h2>
+            <span id="fmDashStatus" class="pill waiting">Waiting</span>
+          </div>
+          <div class="mini-kpis">
+            <div class="kpi"><div class="val" id="fmRowsCount">0</div><div class="lbl">سيلر</div></div>
+            <div class="kpi"><div class="val" id="fmSumCount">0</div><div class="lbl">إجمالي FM</div></div>
+            <div class="kpi"><div class="val" id="fmRoutesCount">0</div><div class="lbl">خطوط</div></div>
+          </div>
           <div class="row" style="margin-top:0;margin-bottom:10px;">
             <button type="button" class="btn btn-secondary" id="fmCopyBtn">نسخ</button>
             <button type="button" class="btn btn-primary" id="goTab2Btn">الانتقال للخطوة 2</button>
           </div>
-          <div id="fmTextView" class="output-box">Seller Name	Route	Shipment Count</div>
-          <div class="summary" id="fmSummary">إجمالي FM: 0</div>
+          <div class="mini-table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>Seller Name</th>
+                  <th>Route</th>
+                  <th>Count</th>
+                </tr>
+              </thead>
+              <tbody id="fmTableBody">
+                <tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -274,31 +338,61 @@
     <div id="tab2" class="tab-panel">
       <div class="grid">
         <div class="card">
-          <h2>رفع شيت / صور / رسائل المندوب (اللي اتجابت)</h2>
+          <div class="card-head">
+            <h2>إدخال الداتا الفعلية / رسائل المندوب</h2>
+            <span id="courierStatus" class="pill waiting">Waiting</span>
+          </div>
           <div id="actDropzone" class="dropzone">
             <p style="margin:0 0 8px;font-weight:600;">ارفع ملف CSV/TXT أو صور Pivot/الشيت</p>
             <button type="button" class="btn btn-secondary" id="actPickBtn">اختيار ملفات / صور</button>
             <input type="file" id="actFileInput" accept=".csv,.tsv,.txt,image/*" multiple hidden />
           </div>
 
-          <p class="muted" style="margin-top:12px;margin-bottom:4px;"><strong>رسائل المندوب عربي (الواتس):</strong> اكتب «تم استلام ...» بالاسم والعدد</p>
-          <textarea id="courierArabicPaste" placeholder="تم استلام من العجيب 3&#10;تم استلام السفير 5&#10;تم استلام سيلر جديد مش في الـ FM 2"></textarea>
+          <div class="row" style="justify-content:space-between;margin-top:12px;">
+            <span class="muted"><strong>رسائل المندوب عربي (الواتس):</strong></span>
+            <span id="courierBoxBadge" class="pill waiting">Waiting</span>
+          </div>
+          <textarea id="courierArabicPaste" placeholder="مثال: تم استلام من العجيب 3"></textarea>
 
-          <p class="muted" style="margin-top:10px;margin-bottom:4px;">أو الصق بيانات الشيت مباشرة (مثال: <code>sailer	Count of Tr</code>):</p>
-          <textarea id="actualPaste" placeholder="Agyad	1&#10;Alsafeer	4&#10;LC Waikiki	290"></textarea>
+          <div class="row" style="justify-content:space-between;margin-top:10px;">
+            <span class="muted"><strong>بيانات الشيت / الجدول:</strong></span>
+            <span id="sheetBoxBadge" class="pill waiting">Waiting</span>
+          </div>
+          <textarea id="actualPaste" placeholder="مثال: Agyad	1"></textarea>
 
           <div class="row">
-            <button type="button" class="btn btn-primary" id="parseActualBtn">تحليل الداتا الفعلية (بدون تهنيج)</button>
+            <button type="button" class="btn btn-primary" id="parseActualBtn">تحليل الداتا الفعلية</button>
             <button type="button" class="btn btn-secondary" id="actClearBtn">مسح</button>
           </div>
           <div class="muted" id="actFilesInfo" style="margin-top:8px;"></div>
         </div>
 
         <div class="card">
-          <h2>معاينة الداتا الفعلية</h2>
-          <div id="actTextView" class="output-box">Seller Name	Actual Nu Shipments	Source</div>
+          <div class="card-head">
+            <h2>داش بورد الداتا المضافة</h2>
+            <span id="actDashStatus" class="pill waiting">Waiting</span>
+          </div>
+          <div class="mini-kpis">
+            <div class="kpi"><div class="val" id="actCourierCount">0</div><div class="lbl">من المندوب</div></div>
+            <div class="kpi"><div class="val" id="actSheetCount">0</div><div class="lbl">من الشيت/صور</div></div>
+            <div class="kpi"><div class="val" id="actTotalQty">0</div><div class="lbl">إجمالي الفعلي</div></div>
+          </div>
+          <div class="mini-table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>Seller Name</th>
+                  <th>Actual</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody id="actTableBody">
+                <tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr>
+              </tbody>
+            </table>
+          </div>
           <div class="row">
-            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. مطابقة فورية / تكميل بالـ AI</button>
+            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. تكميل / مطابقة بالـ AI</button>
           </div>
         </div>
       </div>
@@ -307,7 +401,15 @@
     <!-- Tab 3: Final Pivot / Reconciliation -->
     <div id="tab3" class="tab-panel">
       <div class="card">
-        <h2>الجدول النهائي للمطابقة (Pivot) — يتحدث تلقائياً</h2>
+        <div class="card-head">
+          <h2>الجدول النهائي للمطابقة (Pivot)</h2>
+          <span id="finalStatus" class="pill waiting">Waiting</span>
+        </div>
+        <div class="mini-kpis" style="max-width:920px;">
+          <div class="kpi"><div class="val" id="kpiFmSum">0</div><div class="lbl">FM Total</div></div>
+          <div class="kpi"><div class="val" id="kpiActSum">0</div><div class="lbl">Actual Total</div></div>
+          <div class="kpi"><div class="val" id="kpiExtra">0</div><div class="lbl">إضافي مش في FM</div></div>
+        </div>
         <div class="row" style="margin-top:0;margin-bottom:12px;">
           <button type="button" class="btn btn-primary" id="reconcileBtn">تكميل / مطابقة بالـ AI</button>
           <button type="button" class="btn btn-secondary" id="copyFinalBtn">نسخ الجدول (جاهز للإكسيل)</button>
@@ -327,10 +429,12 @@
                 <th>Variance</th>
               </tr>
             </thead>
-            <tbody id="finalTableBody"></tbody>
+            <tbody id="finalTableBody">
+              <tr><td colspan="6" class="muted" style="text-align:center;">Waiting for FM & Actual data...</td></tr>
+            </tbody>
           </table>
         </div>
-        <div id="finalTextView" class="output-box" style="display:none;max-width:920px;">Date	Seller Sent By FM	Count of Shipments	Route	Actual Nu Shipments	Variance</div>
+        <div id="finalTextView" class="output-box" style="display:none;">Date	Seller Sent By FM	Count of Shipments	Route	Actual Nu Shipments	Variance</div>
         <div class="summary" id="finalSummary">عدد الصفوف: 0</div>
       </div>
     </div>
@@ -356,6 +460,13 @@
 
     reportDate.value = new Date().toISOString().slice(0, 10);
     reportDate.addEventListener("change", () => syncDashboardLive(false));
+
+    function setPill(id, state, text) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = `pill ${state}`;
+      el.textContent = text;
+    }
 
     function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     function yieldToBrowser() { return new Promise(resolve => setTimeout(resolve, 0)); }
@@ -436,7 +547,6 @@
           .replace(/^(تم\s*استلام(?:\s*من)?|استلام(?:\s*من)?|مستلم\s*من)\s*/i, "")
           .replace(/\b(شحنات|شحنة|شحنه|اوردر|اوردرات|قطعة|قطع)\b/gi, " ")
           .trim();
-
         const mEnd = cleaned.match(/^(.+?)\s*[:\-–—]?\s*(\d+(?:\.\d+)?)$/);
         if (mEnd) {
           rows.push({ sellerName: mEnd[1].trim(), actualCount: Number(mEnd[2]), source: "courier" });
@@ -516,8 +626,6 @@
     const fmDropzone = document.getElementById("fmDropzone");
     const fmThumbs = document.getElementById("fmThumbs");
     const fmCount = document.getElementById("fmCount");
-    const fmTextView = document.getElementById("fmTextView");
-    const fmSummary = document.getElementById("fmSummary");
     const fmRetryFailedBtn = document.getElementById("fmRetryFailedBtn");
 
     function updateRetryFailedBtn() {
@@ -534,11 +642,14 @@
 
     function addFmFiles(list) {
       const imgs = Array.from(list).filter(f => f.type.startsWith("image/"));
+      if (!imgs.length) return;
       fmFiles = [...fmFiles, ...imgs];
       fmRowsByFile = new Array(fmFiles.length).fill(null);
       failedFileIndices = [];
       updateRetryFailedBtn();
       fmCount.textContent = `${fmFiles.length} صورة`;
+      setPill("fmUploadStatus", "working", "Working");
+      setPill("fmDashStatus", "working", "Working");
       fmThumbs.innerHTML = "";
       fmFiles.forEach(f => {
         const d = document.createElement("div");
@@ -548,7 +659,7 @@
         d.appendChild(img);
         fmThumbs.appendChild(d);
       });
-      if (document.getElementById("fmAutoExtract").checked && fmFiles.length) {
+      if (document.getElementById("fmAutoExtract").checked) {
         extractFmIndices(fmFiles.map((_, idx) => idx));
       }
     }
@@ -556,21 +667,38 @@
     document.getElementById("fmClearBtn").addEventListener("click", () => {
       fmFiles = []; fmRowsByFile = []; fmRows = []; failedFileIndices = [];
       updateRetryFailedBtn();
-      fmThumbs.innerHTML = ""; fmCount.textContent = "0 صورة"; renderFm();
+      fmThumbs.innerHTML = ""; fmCount.textContent = "0 صورة";
+      setPill("fmUploadStatus", "waiting", "Waiting");
+      setPill("fmDashStatus", "waiting", "Waiting");
+      renderFm();
       syncDashboardLive(false);
     });
 
     function renderFm() {
-      const lines = ["Seller Name\tRoute\tShipment Count"];
+      const tbody = document.getElementById("fmTableBody");
+      const routes = new Set();
       let sum = 0;
-      fmRows.forEach(r => {
-        const c = Number(r.shipmentCount || 0);
-        sum += c;
-        const route = cleanRouteValue(r.route ?? r.zone ?? "");
-        lines.push(`${r.sellerName ?? ""}\t${route}\t${c}`);
-      });
-      fmTextView.textContent = lines.join("\n");
-      fmSummary.textContent = `إجمالي FM: ${sum}`;
+
+      if (!fmRows.length) {
+        tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>`;
+      } else {
+        const frag = document.createDocumentFragment();
+        fmRows.slice(0, PREVIEW_LIMIT).forEach(r => {
+          const c = Number(r.shipmentCount || 0);
+          sum += c;
+          const route = cleanRouteValue(r.route ?? r.zone ?? "");
+          if (route) routes.add(route);
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${escapeHtml(r.sellerName ?? "")}</td><td>${escapeHtml(route)}</td><td>${escapeHtml(c)}</td>`;
+          frag.appendChild(tr);
+        });
+        tbody.innerHTML = "";
+        tbody.appendChild(frag);
+      }
+
+      document.getElementById("fmRowsCount").textContent = String(fmRows.length);
+      document.getElementById("fmSumCount").textContent = String(sum);
+      document.getElementById("fmRoutesCount").textContent = String(routes.size);
     }
 
     async function extractFmIndices(indices) {
@@ -583,6 +711,8 @@
       const btn = document.getElementById("fmExtractBtn");
       btn.disabled = true;
       fmRetryFailedBtn.disabled = true;
+      setPill("fmUploadStatus", "working", "Working");
+      setPill("fmDashStatus", "working", "Working");
 
       let done = 0;
       const errors = [];
@@ -620,9 +750,12 @@
         updateRetryFailedBtn();
 
         if (errors.length) {
+          setPill("fmUploadStatus", "working", "Partial");
           showError(`تم حفظ النتائج الناجحة، لكن تعذر استخراج ${errors.length} صورة:\n${errors.join("\n")}`);
         } else {
-          showNote(`تم استخراج ${fmRows.length} صف وتحديث الداش بورد تلقائياً.`);
+          setPill("fmUploadStatus", "done", "Done");
+          setPill("fmDashStatus", "done", "Done");
+          showNote(`Done: تم استخراج ${fmRows.length} صف وتحديث الداش بورد.`);
         }
       } finally {
         btn.disabled = false;
@@ -633,7 +766,11 @@
 
     document.getElementById("fmExtractBtn").addEventListener("click", () => extractFmIndices(fmFiles.map((_, idx) => idx)));
     fmRetryFailedBtn.addEventListener("click", () => { if (failedFileIndices.length) extractFmIndices(failedFileIndices); });
-    document.getElementById("fmCopyBtn").addEventListener("click", () => navigator.clipboard.writeText(fmTextView.textContent));
+    document.getElementById("fmCopyBtn").addEventListener("click", () => {
+      const lines = ["Seller Name\tRoute\tShipment Count", ...fmRows.map(r => `${r.sellerName ?? ""}\t${cleanRouteValue(r.route ?? "")}\t${Number(r.shipmentCount || 0)}`)];
+      navigator.clipboard.writeText(lines.join("\n"));
+      showNote("تم نسخ بيانات FM.");
+    });
 
     // Tab 2: Actual Sheet / Data + Arabic Courier Messages
     let actualFiles = [];
@@ -642,7 +779,6 @@
 
     const actFileInput = document.getElementById("actFileInput");
     const actDropzone = document.getElementById("actDropzone");
-    const actTextView = document.getElementById("actTextView");
     const actualPaste = document.getElementById("actualPaste");
     const courierArabicPaste = document.getElementById("courierArabicPaste");
     const actFilesInfo = document.getElementById("actFilesInfo");
@@ -668,22 +804,6 @@
       parseActual(false);
     });
 
-    function scheduleLiveTextSync() {
-      clearTimeout(courierTimer);
-      courierTimer = setTimeout(() => {
-        const cRows = parseArabicCourierLinesLocal(courierArabicPaste.value);
-        const sRows = actualPaste.value
-          .split(/\r?\n/)
-          .map(l => parseLineToRow(l.trim()))
-          .filter(Boolean);
-        actualRows = [...cRows, ...sRows];
-        renderActual();
-        syncDashboardLive(false);
-      }, 250);
-    }
-    courierArabicPaste.addEventListener("input", scheduleLiveTextSync);
-    actualPaste.addEventListener("input", scheduleLiveTextSync);
-
     function parseLineToRow(line) {
       if (!line || /^(sailer|seller|route|grand total|variance|actual)/i.test(line)) return null;
       let parts = line.split(/\t|,|;|\|/).map(s => s.trim()).filter(Boolean);
@@ -698,6 +818,29 @@
       if (Number.isNaN(num)) return null;
       return { sellerName, actualCount: num, source: "sheet" };
     }
+
+    function scheduleLiveTextSync() {
+      const hasC = Boolean(courierArabicPaste.value.trim());
+      const hasS = Boolean(actualPaste.value.trim());
+      setPill("courierBoxBadge", hasC ? "working" : "waiting", hasC ? "Working" : "Waiting");
+      setPill("sheetBoxBadge", hasS ? "working" : "waiting", hasS ? "Working" : "Waiting");
+      setPill("courierStatus", (hasC || hasS) ? "working" : "waiting", (hasC || hasS) ? "Working" : "Waiting");
+
+      clearTimeout(courierTimer);
+      courierTimer = setTimeout(() => {
+        const cRows = parseArabicCourierLinesLocal(courierArabicPaste.value);
+        const sRows = actualPaste.value.split(/\r?\n/).map(l => parseLineToRow(l.trim())).filter(Boolean);
+        actualRows = [...cRows, ...sRows];
+        renderActual();
+        syncDashboardLive(false);
+        setPill("courierBoxBadge", cRows.length ? "done" : (hasC ? "working" : "waiting"), cRows.length ? "Done" : (hasC ? "Working" : "Waiting"));
+        setPill("sheetBoxBadge", sRows.length ? "done" : (hasS ? "working" : "waiting"), sRows.length ? "Done" : (hasS ? "Working" : "Waiting"));
+        setPill("courierStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
+        setPill("actDashStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
+      }, 200);
+    }
+    courierArabicPaste.addEventListener("input", scheduleLiveTextSync);
+    actualPaste.addEventListener("input", scheduleLiveTextSync);
 
     async function parseDelimitedTextAsync(text, onProgress) {
       const rawLines = text.split(/\r?\n/);
@@ -716,17 +859,29 @@
     }
 
     function renderActual() {
-      const total = actualRows.length;
-      const shown = actualRows.slice(0, PREVIEW_LIMIT);
-      const lines = ["Seller Name\tActual Nu Shipments\tSource"];
-      for (let i = 0; i < shown.length; i++) {
-        const r = shown[i];
-        lines.push(`${r.sellerName ?? ""}\t${r.actualCount ?? 0}\t${r.source ?? "sheet"}`);
+      const tbody = document.getElementById("actTableBody");
+      let cCount = 0, sCount = 0, sum = 0;
+      actualRows.forEach(r => {
+        sum += Number(r.actualCount || 0);
+        if (r.source === "courier") cCount++; else sCount++;
+      });
+
+      if (!actualRows.length) {
+        tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr>`;
+      } else {
+        const frag = document.createDocumentFragment();
+        actualRows.slice(0, PREVIEW_LIMIT).forEach(r => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${escapeHtml(r.sellerName ?? "")}</td><td>${escapeHtml(Number(r.actualCount || 0))}</td><td>${escapeHtml(r.source ?? "sheet")}</td>`;
+          frag.appendChild(tr);
+        });
+        tbody.innerHTML = "";
+        tbody.appendChild(frag);
       }
-      if (total > PREVIEW_LIMIT) {
-        lines.push(`... (${total - PREVIEW_LIMIT} صف إضافي محفوظين للمطابقة)`);
-      }
-      actTextView.textContent = lines.join("\n");
+
+      document.getElementById("actCourierCount").textContent = String(cCount);
+      document.getElementById("actSheetCount").textContent = String(sCount);
+      document.getElementById("actTotalQty").textContent = String(sum);
     }
 
     async function parseActual(allowAiFallback = true) {
@@ -736,14 +891,15 @@
       const btn = document.getElementById("parseActualBtn");
       const orig = btn.textContent;
       btn.disabled = true;
-      const collected = [];
+      setPill("courierStatus", "working", "Working");
+      setPill("actDashStatus", "working", "Working");
 
+      const collected = [];
       const rawText = actualPaste.value.trim();
       const courierText = courierArabicPaste.value.trim();
 
       try {
         if (courierText) {
-          btn.textContent = "جاري تحليل رسائل المندوب...";
           let courierRows = parseArabicCourierLinesLocal(courierText);
           if (!courierRows.length && allowAiFallback && apiKey) {
             const prompt = `Parse Arabic courier WhatsApp messages like "تم استلام من ... X". Return ONLY JSON array of {"sellerName":string,"actualCount":number}.`;
@@ -751,23 +907,19 @@
             if (Array.isArray(parsed)) courierRows = parsed.map(r => ({ ...r, source: "courier" }));
           }
           collected.push(...courierRows);
+          setPill("courierBoxBadge", "done", "Done");
         }
 
         if (rawText) {
-          btn.textContent = "جاري تحليل النص...";
-          const localRows = await parseDelimitedTextAsync(rawText, (done, total) => {
-            btn.textContent = `جاري تحليل النص (${Math.min(done, total)}/${total})...`;
-          });
+          const localRows = await parseDelimitedTextAsync(rawText);
           if (localRows.length) {
-            for (let i = 0; i < localRows.length; i += PARSE_CHUNK_SIZE) {
-              collected.push(...localRows.slice(i, i + PARSE_CHUNK_SIZE));
-            }
+            collected.push(...localRows);
           } else if (allowAiFallback && apiKey) {
-            btn.textContent = "جاري التحليل بالـ AI...";
             const prompt = `Extract rows from this pasted sheet text. Return ONLY JSON array of {"sellerName":string,"actualCount":number}. Ignore Grand Total.`;
             const parsed = await callGeminiWithRetry([{ text: prompt + "\n" + rawText }], apiKey);
             if (Array.isArray(parsed)) collected.push(...parsed.map(r => ({ ...r, source: "sheet" })));
           }
+          setPill("sheetBoxBadge", "done", "Done");
         }
 
         for (let i = 0; i < actualFiles.length; i++) {
@@ -781,10 +933,7 @@
             if (Array.isArray(parsed)) collected.push(...parsed.map(r => ({ ...r, source: "image" })));
           } else {
             const txt = await f.text();
-            const fileRows = await parseDelimitedTextAsync(txt);
-            for (let j = 0; j < fileRows.length; j += PARSE_CHUNK_SIZE) {
-              collected.push(...fileRows.slice(j, j + PARSE_CHUNK_SIZE));
-            }
+            collected.push(...await parseDelimitedTextAsync(txt));
           }
           await yieldToBrowser();
         }
@@ -793,7 +942,12 @@
         renderActual();
         syncDashboardLive(false);
         if (actualRows.length) {
-          showNote(`تم تجهيز ${actualRows.length} صف وتحديث الداش بورد في التابة 3 تلقائياً.`);
+          setPill("courierStatus", "done", "Done");
+          setPill("actDashStatus", "done", "Done");
+          showNote(`Done: تم تجهيز ${actualRows.length} صف.`);
+        } else {
+          setPill("courierStatus", "waiting", "Waiting");
+          setPill("actDashStatus", "waiting", "Waiting");
         }
       } catch (e) {
         showError(e.message);
@@ -806,7 +960,13 @@
     document.getElementById("parseActualBtn").addEventListener("click", () => parseActual(true));
     document.getElementById("actClearBtn").addEventListener("click", () => {
       actualFiles = []; actualRows = []; actualPaste.value = ""; courierArabicPaste.value = "";
-      updateActFilesInfo(); renderActual(); syncDashboardLive(false);
+      updateActFilesInfo();
+      setPill("courierStatus", "waiting", "Waiting");
+      setPill("courierBoxBadge", "waiting", "Waiting");
+      setPill("sheetBoxBadge", "waiting", "Waiting");
+      setPill("actDashStatus", "waiting", "Waiting");
+      renderActual();
+      syncDashboardLive(false);
     });
 
     // Tab 3: Live Dashboard + AI Reconciliation
@@ -844,11 +1004,7 @@
       for (const [key, entry] of fmGrouped.entries()) {
         if (actualMap.has(key)) {
           const actual = actualMap.get(key).actualCount;
-          matched.push({
-            ...entry,
-            actualNuShipments: actual,
-            variance: actual - entry.countOfShipments
-          });
+          matched.push({ ...entry, actualNuShipments: actual, variance: actual - entry.countOfShipments });
           actualMap.delete(key);
         } else {
           unmatchedFm.push({ key, entry });
@@ -856,18 +1012,11 @@
       }
 
       const extraUnmatchedActualRows = Array.from(actualMap.values()).map(v => ({
-        date: dateVal,
-        sellerSentByFM: v.sellerName,
-        countOfShipments: "",
-        route: "",
-        actualNuShipments: v.actualCount,
-        variance: ""
+        date: dateVal, sellerSentByFM: v.sellerName, countOfShipments: "", route: "", actualNuShipments: v.actualCount, variance: ""
       }));
 
       const fmOnlyZeroRows = unmatchedFm.map(u => ({
-        ...u.entry,
-        actualNuShipments: 0,
-        variance: 0 - u.entry.countOfShipments
+        ...u.entry, actualNuShipments: 0, variance: 0 - u.entry.countOfShipments
       }));
 
       return { matched, unmatchedFm, remainingActual: Array.from(actualMap.values()), fmOnlyZeroRows, extraUnmatchedActualRows };
@@ -878,6 +1027,8 @@
       const { matched, fmOnlyZeroRows, extraUnmatchedActualRows } = buildDeterministicMatch(fmRows, actualRows, dateVal);
       finalRows = [...matched, ...fmOnlyZeroRows, ...extraUnmatchedActualRows];
       renderFinal();
+      if (finalRows.length) setPill("finalStatus", "done", "Live");
+      else setPill("finalStatus", "waiting", "Waiting");
       if (shouldOpenTab3) openTab("tab3");
     }
 
@@ -899,15 +1050,16 @@
       if (reconcileCache.has(cacheKey)) {
         finalRows = [...matched, ...reconcileCache.get(cacheKey)];
         renderFinal();
+        setPill("finalStatus", "done", "Done");
         openTab("tab3");
-        showNote("تم التحديث من الكاش الفوري (بدون انتظار AI).");
+        showNote("Done من الكاش الفوري.");
         return;
       }
 
       const btn = document.getElementById("reconcileBtn");
       const btn2 = document.getElementById("runReconcileBtn");
       btn.disabled = btn2.disabled = true;
-      btn.textContent = "جاري المطابقة بالـ AI...";
+      setPill("finalStatus", "working", "Working");
 
       try {
         let aiRows = [];
@@ -926,25 +1078,11 @@ REMAINING_ACTUAL:${JSON.stringify(remainingActual)}
             aiRows = parsed.map(r => {
               const isExtra = r.countOfShipments === "" || r.countOfShipments === null || r.countOfShipments === undefined;
               if (isExtra) {
-                return {
-                  date: r.date || dateVal,
-                  sellerSentByFM: r.sellerSentByFM ?? "",
-                  countOfShipments: "",
-                  route: cleanRouteValue(r.route ?? ""),
-                  actualNuShipments: Number(r.actualNuShipments ?? 0),
-                  variance: ""
-                };
+                return { date: r.date || dateVal, sellerSentByFM: r.sellerSentByFM ?? "", countOfShipments: "", route: cleanRouteValue(r.route ?? ""), actualNuShipments: Number(r.actualNuShipments ?? 0), variance: "" };
               }
               const cnt = Number(r.countOfShipments ?? 0);
               const actual = Number(r.actualNuShipments ?? 0);
-              return {
-                date: r.date || dateVal,
-                sellerSentByFM: r.sellerSentByFM ?? "",
-                countOfShipments: cnt,
-                route: cleanRouteValue(r.route ?? ""),
-                actualNuShipments: actual,
-                variance: actual - cnt
-              };
+              return { date: r.date || dateVal, sellerSentByFM: r.sellerSentByFM ?? "", countOfShipments: cnt, route: cleanRouteValue(r.route ?? ""), actualNuShipments: actual, variance: actual - cnt };
             });
           }
         }
@@ -952,46 +1090,57 @@ REMAINING_ACTUAL:${JSON.stringify(remainingActual)}
         reconcileCache.set(cacheKey, aiRows);
         finalRows = [...matched, ...aiRows];
         renderFinal();
+        setPill("finalStatus", "done", "Done");
         openTab("tab3");
-        showNote(`تمت المطابقة بالـ AI (${finalRows.length} صف).`);
+        showNote(`Done: تمت المطابقة (${finalRows.length} صف).`);
       } catch (e) {
         showError("خطأ في المطابقة: " + e.message);
       } finally {
         btn.disabled = btn2.disabled = false;
-        btn.textContent = "تكميل / مطابقة بالـ AI";
       }
     }
 
     function renderFinal() {
       const tbody = document.getElementById("finalTableBody");
       const lines = ["Date\tSeller Sent By FM\tCount of Shipments\tRoute\tActual Nu Shipments\tVariance"];
-      const frag = document.createDocumentFragment();
+      let fmSum = 0, actSum = 0, extraCnt = 0;
 
-      finalRows.forEach(r => {
-        const d = r.date || reportDate.value;
-        const seller = r.sellerSentByFM ?? "";
-        const hasCnt = r.countOfShipments !== "" && r.countOfShipments !== null && r.countOfShipments !== undefined;
-        const cnt = hasCnt ? Number(r.countOfShipments) : "";
-        const route = cleanRouteValue(r.route ?? "");
-        const actual = r.actualNuShipments === "" || r.actualNuShipments === undefined ? 0 : Number(r.actualNuShipments);
-        const variance = hasCnt ? (actual - cnt) : "";
+      if (!finalRows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;">Waiting for FM & Actual data...</td></tr>`;
+      } else {
+        const frag = document.createDocumentFragment();
+        finalRows.forEach(r => {
+          const d = r.date || reportDate.value;
+          const seller = r.sellerSentByFM ?? "";
+          const hasCnt = r.countOfShipments !== "" && r.countOfShipments !== null && r.countOfShipments !== undefined;
+          const cnt = hasCnt ? Number(r.countOfShipments) : "";
+          const route = cleanRouteValue(r.route ?? "");
+          const actual = r.actualNuShipments === "" || r.actualNuShipments === undefined ? 0 : Number(r.actualNuShipments);
+          const variance = hasCnt ? (actual - cnt) : "";
 
-        lines.push(`${d}\t${seller}\t${cnt}\t${route}\t${actual}\t${variance}`);
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td>${escapeHtml(d)}</td>
-          <td>${escapeHtml(seller)}</td>
-          <td>${escapeHtml(cnt)}</td>
-          <td>${escapeHtml(route)}</td>
-          <td>${escapeHtml(actual)}</td>
-          <td>${escapeHtml(variance)}</td>
-        `;
-        frag.appendChild(tr);
-      });
+          if (hasCnt) fmSum += cnt; else extraCnt++;
+          actSum += actual;
 
-      tbody.innerHTML = "";
-      tbody.appendChild(frag);
+          lines.push(`${d}\t${seller}\t${cnt}\t${route}\t${actual}\t${variance}`);
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${escapeHtml(d)}</td>
+            <td>${escapeHtml(seller)}</td>
+            <td>${escapeHtml(cnt)}</td>
+            <td>${escapeHtml(route)}</td>
+            <td>${escapeHtml(actual)}</td>
+            <td>${escapeHtml(variance)}</td>
+          `;
+          frag.appendChild(tr);
+        });
+        tbody.innerHTML = "";
+        tbody.appendChild(frag);
+      }
+
       document.getElementById("finalTextView").textContent = lines.join("\n");
+      document.getElementById("kpiFmSum").textContent = String(fmSum);
+      document.getElementById("kpiActSum").textContent = String(actSum);
+      document.getElementById("kpiExtra").textContent = String(extraCnt);
       document.getElementById("finalSummary").textContent = `عدد الصفوف: ${finalRows.length}`;
       document.getElementById("tab3Badge").textContent = `(${finalRows.length})`;
     }
