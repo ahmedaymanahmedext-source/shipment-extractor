@@ -69,16 +69,19 @@
     .tab-panel.active { display: block; }
     .grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
+      align-items: start;
     }
-    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 16px;
       margin-bottom: 14px;
+      min-width: 0;
+      overflow: hidden;
     }
     .card h2 { margin: 0 0 10px; font-size: 16px; }
     .dropzone {
@@ -132,6 +135,7 @@
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid var(--border);
+      flex: 0 0 auto;
     }
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
     .output-box {
@@ -139,14 +143,18 @@
       color: #e2e8f0;
       border-radius: 12px;
       padding: 12px;
+      width: 100%;
+      max-width: 100%;
       min-height: 165px;
       max-height: 360px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
+      font-size: 11.5px;
+      line-height: 1.5;
       white-space: pre;
       overflow: auto;
+      direction: ltr;
+      text-align: left;
     }
-    /* حجم مدمج للبيفوت تيبل النهائي */
     .pivot-shell {
       max-width: 920px;
       max-height: 440px;
@@ -196,7 +204,7 @@
       font-size: 13px;
       display: none;
     }
-    .muted { color: var(--muted); font-size: 12px; }
+    .muted { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
     .summary { font-weight: 700; margin-top: 10px; font-size: 13px; }
   </style>
 </head>
@@ -537,7 +545,7 @@
             const file = fmFiles[globalIdx];
             try {
               const img = await fileToBase64(file);
-              const prompt = `Extract shipment summary rows from this FM image. Copy the exact route/line name shown in the image into "route" (do NOT invent seller addresses). Return ONLY JSON array of {"sellerName":string,"route":string,"shipmentCount":number}.`;
+              const prompt = `Extract shipment summary rows from this FM image. Copy the exact route/line name shown in the image into "route" (do NOT include seller street addresses). Return ONLY JSON array of {"sellerName":string,"route":string,"shipmentCount":number}.`;
               const parsed = await callGeminiWithRetry(
                 [{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }],
                 apiKey
@@ -738,7 +746,7 @@
 You are a shipment reconciliation assistant.
 Match FM requested sellers (with their route/line names from images) against Actual received sheet/pivot rows.
 Strict rules:
-1. "route": Use ONLY the exact route/line name found in FM_DATA for that seller (e.g., line name from the image). Do NOT write seller addresses or regions not in FM_DATA. If the seller has NO route in FM_DATA, set "route" to "" (empty string).
+1. "route": Use ONLY the exact route/line name found in FM_DATA for that seller. Do NOT write seller addresses or regions not in FM_DATA. If the seller has NO route in FM_DATA, set "route" to "" (empty string).
 2. If a seller was requested by FM and NOT present in ACTUAL_DATA (not collected), set "actualNuShipments" to 0.
 3. "variance" = actualNuShipments - countOfShipments.
 4. Return ONLY a JSON array of objects with exact keys:
