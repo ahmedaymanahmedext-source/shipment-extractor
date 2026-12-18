@@ -212,7 +212,7 @@
   <div class="container">
     <div class="header">
       <h1>مستخرج ومطابق بيانات الشحنات</h1>
-      <span class="badge">Model: gemini-3.5-flash-lite</span>
+      <span class="badge">Model: gemini-3.5-flash-lite • Live Sync</span>
     </div>
 
     <div class="card" style="padding:12px 16px;">
@@ -230,7 +230,7 @@
     <div class="tabs">
       <button type="button" class="tab-btn active" data-tab="tab1">1. صور FM (الواتس)</button>
       <button type="button" class="tab-btn" data-tab="tab2">2. الشيت / الداتا الفعلية</button>
-      <button type="button" class="tab-btn" data-tab="tab3">3. الناتج النهائي والمطابقة</button>
+      <button type="button" class="tab-btn" data-tab="tab3">3. الناتج النهائي والمطابقة <span id="tab3Badge" class="muted">(0)</span></button>
     </div>
 
     <!-- Tab 1: FM Images -->
@@ -298,7 +298,7 @@
           <h2>معاينة الداتا الفعلية</h2>
           <div id="actTextView" class="output-box">Seller Name	Actual Nu Shipments	Source</div>
           <div class="row">
-            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. تشغيل المطابقة بالـ AI وإنشاء الجدول النهائي</button>
+            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. مطابقة فورية / تكميل بالـ AI</button>
           </div>
         </div>
       </div>
@@ -307,9 +307,9 @@
     <!-- Tab 3: Final Pivot / Reconciliation -->
     <div id="tab3" class="tab-panel">
       <div class="card">
-        <h2>الجدول النهائي للمطابقة (Pivot)</h2>
+        <h2>الجدول النهائي للمطابقة (Pivot) — يتحدث تلقائياً</h2>
         <div class="row" style="margin-top:0;margin-bottom:12px;">
-          <button type="button" class="btn btn-primary" id="reconcileBtn">إعادة مطابقة بالـ AI</button>
+          <button type="button" class="btn btn-primary" id="reconcileBtn">تكميل / مطابقة بالـ AI</button>
           <button type="button" class="btn btn-secondary" id="copyFinalBtn">نسخ الجدول (جاهز للإكسيل)</button>
           <button type="button" class="btn btn-secondary" id="downloadCsvBtn">تحميل CSV</button>
           <button type="button" class="btn btn-secondary" id="toggleFinalViewBtn">تبديل العرض (جدول / نص)</button>
@@ -342,8 +342,8 @@
   <script>
     const MODEL_ID = "gemini-3.5-flash-lite";
     const KEY_STORAGE = "gemini_api_key_shipment_extractor";
-    const EFFECTIVE_CONCURRENCY = 2;
-    const RETRY_DELAYS_MS = [1500, 3500, 7000, 12000];
+    const EFFECTIVE_CONCURRENCY = 3;
+    const RETRY_DELAYS_MS = [1000, 2500, 5000, 9000];
     const PREVIEW_LIMIT = 200;
     const PARSE_CHUNK_SIZE = 1000;
 
@@ -355,6 +355,7 @@
     const noteBox = document.getElementById("noteBox");
 
     reportDate.value = new Date().toISOString().slice(0, 10);
+    reportDate.addEventListener("change", () => syncDashboardLive(false));
 
     function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     function yieldToBrowser() { return new Promise(resolve => setTimeout(resolve, 0)); }
@@ -449,7 +450,7 @@
       return rows;
     }
 
-    function fileToBase64(file, maxDim = 1280, quality = 0.82) {
+    function fileToBase64(file, maxDim = 1024, quality = 0.75) {
       return new Promise((resolve, reject) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
@@ -556,6 +557,7 @@
       fmFiles = []; fmRowsByFile = []; fmRows = []; failedFileIndices = [];
       updateRetryFailedBtn();
       fmThumbs.innerHTML = ""; fmCount.textContent = "0 صورة"; renderFm();
+      syncDashboardLive(false);
     });
 
     function renderFm() {
@@ -593,7 +595,7 @@
             const file = fmFiles[globalIdx];
             try {
               const img = await fileToBase64(file);
-              const prompt = `Extract shipment summary rows from this FM image. Put ONLY the route/line name (like "Al Rehab - Car 1", "Mohandsien - Car 3") in "route". NEVER put street addresses or building numbers in "route" or "sellerName". If no route is shown, use "". Return ONLY JSON array of {"sellerName":string,"route":string,"shipmentCount":number}.`;
+              const prompt = `Extract shipment summary rows from this FM image. Put ONLY the route/line name in "route". NEVER put street addresses in "route" or "sellerName". Use "" if no route. Return ONLY JSON array of {"sellerName":string,"route":string,"shipmentCount":number}.`;
               const parsed = await callGeminiWithRetry(
                 [{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }],
                 apiKey
@@ -611,6 +613,7 @@
 
           fmRows = fmRowsByFile.flat().filter(Boolean);
           renderFm();
+          syncDashboardLive(false);
         }
 
         failedFileIndices = Array.from(nextFailed).sort((a, b) => a - b);
@@ -619,7 +622,7 @@
         if (errors.length) {
           showError(`تم حفظ النتائج الناجحة، لكن تعذر استخراج ${errors.length} صورة:\n${errors.join("\n")}`);
         } else {
-          showNote(`تم استخراج ${fmRows.length} صف من صور FM بنجاح.`);
+          showNote(`تم استخراج ${fmRows.length} صف وتحديث الداش بورد تلقائياً.`);
         }
       } finally {
         btn.disabled = false;
@@ -635,6 +638,8 @@
     // Tab 2: Actual Sheet / Data + Arabic Courier Messages
     let actualFiles = [];
     let actualRows = [];
+    let courierTimer = null;
+
     const actFileInput = document.getElementById("actFileInput");
     const actDropzone = document.getElementById("actDropzone");
     const actTextView = document.getElementById("actTextView");
@@ -653,16 +658,34 @@
       actualFiles = [...actualFiles, ...Array.from(e.target.files)];
       actFileInput.value = "";
       updateActFilesInfo();
+      parseActual(false);
     });
     ["dragenter","dragover"].forEach(ev => actDropzone.addEventListener(ev, e => { e.preventDefault(); actDropzone.classList.add("dragover"); }));
     ["dragleave","drop"].forEach(ev => actDropzone.addEventListener(ev, e => { e.preventDefault(); actDropzone.classList.remove("dragover"); }));
     actDropzone.addEventListener("drop", e => {
       actualFiles = [...actualFiles, ...Array.from(e.dataTransfer.files)];
       updateActFilesInfo();
+      parseActual(false);
     });
 
+    function scheduleLiveTextSync() {
+      clearTimeout(courierTimer);
+      courierTimer = setTimeout(() => {
+        const cRows = parseArabicCourierLinesLocal(courierArabicPaste.value);
+        const sRows = actualPaste.value
+          .split(/\r?\n/)
+          .map(l => parseLineToRow(l.trim()))
+          .filter(Boolean);
+        actualRows = [...cRows, ...sRows];
+        renderActual();
+        syncDashboardLive(false);
+      }, 250);
+    }
+    courierArabicPaste.addEventListener("input", scheduleLiveTextSync);
+    actualPaste.addEventListener("input", scheduleLiveTextSync);
+
     function parseLineToRow(line) {
-      if (/^(sailer|seller|route|grand total|variance|actual)/i.test(line)) return null;
+      if (!line || /^(sailer|seller|route|grand total|variance|actual)/i.test(line)) return null;
       let parts = line.split(/\t|,|;|\|/).map(s => s.trim()).filter(Boolean);
       if (parts.length < 2) parts = line.split(/\s{2,}/).map(s => s.trim()).filter(Boolean);
       if (parts.length < 2) {
@@ -683,9 +706,7 @@
       for (let i = 0; i < total; i += PARSE_CHUNK_SIZE) {
         const end = Math.min(i + PARSE_CHUNK_SIZE, total);
         for (let j = i; j < end; j++) {
-          const line = rawLines[j].trim();
-          if (!line) continue;
-          const row = parseLineToRow(line);
+          const row = parseLineToRow(rawLines[j].trim());
           if (row) rows.push(row);
         }
         if (onProgress) onProgress(end, total);
@@ -708,7 +729,7 @@
       actTextView.textContent = lines.join("\n");
     }
 
-    async function parseActual() {
+    async function parseActual(allowAiFallback = true) {
       clearMessages();
       persistKey(false);
       const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
@@ -724,7 +745,7 @@
         if (courierText) {
           btn.textContent = "جاري تحليل رسائل المندوب...";
           let courierRows = parseArabicCourierLinesLocal(courierText);
-          if (!courierRows.length && apiKey) {
+          if (!courierRows.length && allowAiFallback && apiKey) {
             const prompt = `Parse Arabic courier WhatsApp messages like "تم استلام من ... X". Return ONLY JSON array of {"sellerName":string,"actualCount":number}.`;
             const parsed = await callGeminiWithRetry([{ text: prompt + "\n" + courierText }], apiKey);
             if (Array.isArray(parsed)) courierRows = parsed.map(r => ({ ...r, source: "courier" }));
@@ -741,7 +762,7 @@
             for (let i = 0; i < localRows.length; i += PARSE_CHUNK_SIZE) {
               collected.push(...localRows.slice(i, i + PARSE_CHUNK_SIZE));
             }
-          } else if (apiKey) {
+          } else if (allowAiFallback && apiKey) {
             btn.textContent = "جاري التحليل بالـ AI...";
             const prompt = `Extract rows from this pasted sheet text. Return ONLY JSON array of {"sellerName":string,"actualCount":number}. Ignore Grand Total.`;
             const parsed = await callGeminiWithRetry([{ text: prompt + "\n" + rawText }], apiKey);
@@ -770,10 +791,9 @@
 
         actualRows = collected;
         renderActual();
-        if (!actualRows.length) {
-          showError("لم يتم التعرف على أي صف من رسائل المندوب أو النص أو الملفات.");
-        } else {
-          showNote(`تم تجهيز ${actualRows.length} صف (المعاينة تعرض أول ${Math.min(PREVIEW_LIMIT, actualRows.length)} صف).`);
+        syncDashboardLive(false);
+        if (actualRows.length) {
+          showNote(`تم تجهيز ${actualRows.length} صف وتحديث الداش بورد في التابة 3 تلقائياً.`);
         }
       } catch (e) {
         showError(e.message);
@@ -783,15 +803,16 @@
       }
     }
 
-    document.getElementById("parseActualBtn").addEventListener("click", parseActual);
+    document.getElementById("parseActualBtn").addEventListener("click", () => parseActual(true));
     document.getElementById("actClearBtn").addEventListener("click", () => {
       actualFiles = []; actualRows = []; actualPaste.value = ""; courierArabicPaste.value = "";
-      updateActFilesInfo(); renderActual();
+      updateActFilesInfo(); renderActual(); syncDashboardLive(false);
     });
 
-    // Tab 3: Final Reconciliation
+    // Tab 3: Live Dashboard + AI Reconciliation
     let finalRows = [];
     let finalShowText = false;
+    const reconcileCache = new Map();
 
     function buildDeterministicMatch(fmList, actualList, dateVal) {
       const actualMap = new Map();
@@ -834,7 +855,30 @@
         }
       }
 
-      return { matched, unmatchedFm, remainingActual: Array.from(actualMap.entries()) };
+      const extraUnmatchedActualRows = Array.from(actualMap.values()).map(v => ({
+        date: dateVal,
+        sellerSentByFM: v.sellerName,
+        countOfShipments: "",
+        route: "",
+        actualNuShipments: v.actualCount,
+        variance: ""
+      }));
+
+      const fmOnlyZeroRows = unmatchedFm.map(u => ({
+        ...u.entry,
+        actualNuShipments: 0,
+        variance: 0 - u.entry.countOfShipments
+      }));
+
+      return { matched, unmatchedFm, remainingActual: Array.from(actualMap.values()), fmOnlyZeroRows, extraUnmatchedActualRows };
+    }
+
+    function syncDashboardLive(shouldOpenTab3 = false) {
+      const dateVal = reportDate.value || new Date().toISOString().slice(0, 10);
+      const { matched, fmOnlyZeroRows, extraUnmatchedActualRows } = buildDeterministicMatch(fmRows, actualRows, dateVal);
+      finalRows = [...matched, ...fmOnlyZeroRows, ...extraUnmatchedActualRows];
+      renderFinal();
+      if (shouldOpenTab3) openTab("tab3");
     }
 
     async function runReconcile() {
@@ -844,77 +888,77 @@
       if (!apiKey) return showError("أدخل Gemini API Key أولاً.");
 
       if (!actualRows.length && (actualPaste.value.trim() || courierArabicPaste.value.trim() || actualFiles.length)) {
-        await parseActual();
+        await parseActual(true);
       }
       if (!fmRows.length && !actualRows.length) return showError("ارفع بيانات FM أو رسائل المندوب / الشيت أولاً.");
 
       const dateVal = reportDate.value || new Date().toISOString().slice(0, 10);
       const { matched, unmatchedFm, remainingActual } = buildDeterministicMatch(fmRows, actualRows, dateVal);
 
+      const cacheKey = JSON.stringify({ dateVal, fm: unmatchedFm.map(u => u.entry), act: remainingActual });
+      if (reconcileCache.has(cacheKey)) {
+        finalRows = [...matched, ...reconcileCache.get(cacheKey)];
+        renderFinal();
+        openTab("tab3");
+        showNote("تم التحديث من الكاش الفوري (بدون انتظار AI).");
+        return;
+      }
+
       const btn = document.getElementById("reconcileBtn");
       const btn2 = document.getElementById("runReconcileBtn");
       btn.disabled = btn2.disabled = true;
-      btn.textContent = "جاري المطابقة...";
+      btn.textContent = "جاري المطابقة بالـ AI...";
 
       try {
-        let aiMatchedFmRows = [];
-        let extraUnmatchedActualRows = [];
-
+        let aiRows = [];
         if (unmatchedFm.length || remainingActual.length) {
           const prompt = `
-You are matching Arabic/English courier & sheet actual collections against FM requested sellers.
-Tasks:
-1. Match items in REMAINING_ACTUAL to FM_REMAINING (including Arabic names matching English/typo FM names). Add their actualCount to the matched FM seller and infer its "route" from FM_REMAINING (or known zone/line only if clearly tied to FM_REMAINING; otherwise "").
-2. If an FM seller has NO match in REMAINING_ACTUAL, keep it with actualNuShipments: 0.
-3. If an ACTUAL seller is NOT in FM_REMAINING at all, include it as an extra row with:
-   - "countOfShipments": "" (empty string, NOT 0)
-   - "actualNuShipments": number
-   - "route": "" (or inferred zone/line if known)
-   - "variance": ""
-4. Return ONLY JSON array of objects:
-   {"date":"${dateVal}","sellerSentByFM":string,"countOfShipments":number|string,"route":string,"actualNuShipments":number,"variance":number|string}
-
-FM_REMAINING: ${JSON.stringify(unmatchedFm.map(u => u.entry))}
-REMAINING_ACTUAL: ${JSON.stringify(remainingActual.map(([, v]) => v))}
+Fast Arabic/English shipment reconciliation.
+Match REMAINING_ACTUAL sellers to FM_REMAINING sellers (add actualCount to matched FM seller; keep FM route only, never invent addresses).
+Unmatched FM sellers -> actualNuShipments: 0.
+Unmatched ACTUAL sellers (not in FM) -> countOfShipments: "", variance: "".
+Return ONLY JSON array of {"date":"${dateVal}","sellerSentByFM":string,"countOfShipments":number|string,"route":string,"actualNuShipments":number,"variance":number|string}.
+FM_REMAINING:${JSON.stringify(unmatchedFm.map(u => u.entry))}
+REMAINING_ACTUAL:${JSON.stringify(remainingActual)}
 `.trim();
           const parsed = await callGeminiWithRetry([{ text: prompt }], apiKey);
           if (Array.isArray(parsed)) {
-            for (const r of parsed) {
+            aiRows = parsed.map(r => {
               const isExtra = r.countOfShipments === "" || r.countOfShipments === null || r.countOfShipments === undefined;
               if (isExtra) {
-                extraUnmatchedActualRows.push({
+                return {
                   date: r.date || dateVal,
                   sellerSentByFM: r.sellerSentByFM ?? "",
                   countOfShipments: "",
                   route: cleanRouteValue(r.route ?? ""),
                   actualNuShipments: Number(r.actualNuShipments ?? 0),
                   variance: ""
-                });
-              } else {
-                const cnt = Number(r.countOfShipments ?? 0);
-                const actual = Number(r.actualNuShipments ?? 0);
-                aiMatchedFmRows.push({
-                  date: r.date || dateVal,
-                  sellerSentByFM: r.sellerSentByFM ?? "",
-                  countOfShipments: cnt,
-                  route: cleanRouteValue(r.route ?? ""),
-                  actualNuShipments: actual,
-                  variance: actual - cnt
-                });
+                };
               }
-            }
+              const cnt = Number(r.countOfShipments ?? 0);
+              const actual = Number(r.actualNuShipments ?? 0);
+              return {
+                date: r.date || dateVal,
+                sellerSentByFM: r.sellerSentByFM ?? "",
+                countOfShipments: cnt,
+                route: cleanRouteValue(r.route ?? ""),
+                actualNuShipments: actual,
+                variance: actual - cnt
+              };
+            });
           }
         }
 
-        finalRows = [...matched, ...aiMatchedFmRows, ...extraUnmatchedActualRows];
+        reconcileCache.set(cacheKey, aiRows);
+        finalRows = [...matched, ...aiRows];
         renderFinal();
         openTab("tab3");
-        showNote(`تم إنشاء الجدول النهائي (${finalRows.length} صف — إضافي غير موجود في FM: ${extraUnmatchedActualRows.length}).`);
+        showNote(`تمت المطابقة بالـ AI (${finalRows.length} صف).`);
       } catch (e) {
         showError("خطأ في المطابقة: " + e.message);
       } finally {
         btn.disabled = btn2.disabled = false;
-        btn.textContent = "إعادة مطابقة بالـ AI";
+        btn.textContent = "تكميل / مطابقة بالـ AI";
       }
     }
 
@@ -949,6 +993,7 @@ REMAINING_ACTUAL: ${JSON.stringify(remainingActual.map(([, v]) => v))}
       tbody.appendChild(frag);
       document.getElementById("finalTextView").textContent = lines.join("\n");
       document.getElementById("finalSummary").textContent = `عدد الصفوف: ${finalRows.length}`;
+      document.getElementById("tab3Badge").textContent = `(${finalRows.length})`;
     }
 
     document.getElementById("runReconcileBtn").addEventListener("click", runReconcile);
