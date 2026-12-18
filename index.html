@@ -24,38 +24,38 @@
       font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 20px;
+      padding: 18px;
     }
-    .container { max-width: 1280px; margin: 0 auto; }
+    .container { max-width: 1240px; margin: 0 auto; }
     .header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
-    .header h1 { margin: 0; font-size: 22px; }
+    .header h1 { margin: 0; font-size: 21px; }
     .badge {
       background: #fff7ed;
       color: var(--accent);
       border: 1px solid #fed7aa;
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: 13px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 700;
     }
     .tabs {
       display: flex;
       gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       flex-wrap: wrap;
     }
     .tab-btn {
       border: 1px solid var(--border);
       background: #fff;
       color: var(--text);
-      padding: 10px 16px;
+      padding: 9px 15px;
       border-radius: 10px;
       font-weight: 700;
       cursor: pointer;
@@ -70,21 +70,21 @@
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 18px;
+      gap: 16px;
     }
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 18px;
-      margin-bottom: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
     }
-    .card h2 { margin: 0 0 12px; font-size: 17px; }
+    .card h2 { margin: 0 0 10px; font-size: 16px; }
     .dropzone {
       border: 2px dashed #cbd5e1;
       border-radius: 12px;
-      padding: 22px;
+      padding: 20px;
       text-align: center;
       background: #f8fafc;
     }
@@ -92,9 +92,9 @@
     .btn {
       border: none;
       border-radius: 10px;
-      padding: 10px 16px;
-      font-size: 14px;
-      font-weight: 600;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
       cursor: pointer;
     }
     .btn-primary { background: var(--accent); color: #fff; }
@@ -107,28 +107,28 @@
       gap: 10px;
       align-items: center;
       flex-wrap: wrap;
-      margin-top: 12px;
+      margin-top: 10px;
     }
     input[type="password"], input[type="text"], input[type="date"], textarea {
-      padding: 10px 12px;
+      padding: 9px 12px;
       border: 1px solid var(--border);
       border-radius: 10px;
-      font-size: 14px;
+      font-size: 13px;
       font-family: inherit;
     }
     input[type="password"], input[type="text"] { flex: 1; min-width: 220px; }
-    textarea { width: 100%; min-height: 150px; resize: vertical; }
+    textarea { width: 100%; min-height: 145px; resize: vertical; }
     .thumbs {
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
-      margin-top: 12px;
-      max-height: 200px;
+      margin-top: 10px;
+      max-height: 180px;
       overflow-y: auto;
     }
     .thumb {
-      width: 72px;
-      height: 72px;
+      width: 68px;
+      height: 68px;
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid var(--border);
@@ -138,16 +138,43 @@
       background: #0f172a;
       color: #e2e8f0;
       border-radius: 12px;
-      padding: 14px;
-      min-height: 180px;
+      padding: 12px;
+      min-height: 165px;
+      max-height: 360px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
+      font-size: 12px;
       white-space: pre;
-      overflow-x: auto;
+      overflow: auto;
     }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
-    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: right; white-space: nowrap; }
-    th { background: #f1f5f9; }
+    /* حجم مدمج للبيفوت تيبل النهائي */
+    .pivot-shell {
+      max-width: 920px;
+      max-height: 440px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    th {
+      background: #334155;
+      color: #fff;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      font-weight: 700;
+    }
+    tbody tr:nth-child(even) { background: #f8fafc; }
     .error {
       background: var(--error-bg);
       color: var(--error-text);
@@ -169,8 +196,8 @@
       font-size: 13px;
       display: none;
     }
-    .muted { color: var(--muted); font-size: 13px; }
-    .summary { font-weight: 700; margin-top: 10px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .summary { font-weight: 700; margin-top: 10px; font-size: 13px; }
   </style>
 </head>
 <body>
@@ -180,7 +207,7 @@
       <span class="badge">Model: gemini-3.5-flash-lite</span>
     </div>
 
-    <div class="card" style="padding:14px 18px;">
+    <div class="card" style="padding:12px 16px;">
       <div class="row" style="margin-top:0;">
         <input type="password" id="apiKeyInput" placeholder="أدخل Gemini API Key هنا (محفوظ تلقائياً)..." autocomplete="off" />
         <button type="button" class="btn btn-secondary" id="saveKeyBtn">حفظ المفتاح</button>
@@ -229,7 +256,7 @@
             <button type="button" class="btn btn-secondary" id="fmCopyBtn">نسخ</button>
             <button type="button" class="btn btn-primary" id="goTab2Btn">الانتقال للخطوة 2</button>
           </div>
-          <div id="fmTextView" class="output-box">Seller Name	Zone	Shipment Count</div>
+          <div id="fmTextView" class="output-box">Seller Name	Route	Shipment Count</div>
           <div class="summary" id="fmSummary">إجمالي FM: 0</div>
         </div>
       </div>
@@ -245,17 +272,18 @@
             <button type="button" class="btn btn-secondary" id="actPickBtn">اختيار ملفات / صور</button>
             <input type="file" id="actFileInput" accept=".csv,.tsv,.txt,image/*" multiple hidden />
           </div>
-          <p class="muted" style="margin-top:10px;">أو الصق بيانات الشيت مباشرة (مثال: <code>sailer	Count of Tr</code> أو <code>Route	Actual Nu Shipments	Variance</code>):</p>
+          <p class="muted" style="margin-top:10px;">أو الصق بيانات الشيت مباشرة (مثال: <code>sailer	Count of Tr</code>):</p>
           <textarea id="actualPaste" placeholder="Agyad	1&#10;Alsafeer	4&#10;LC Waikiki	290"></textarea>
           <div class="row">
-            <button type="button" class="btn btn-primary" id="parseActualBtn">تحليل الداتا الفعلية (بالـ AI للصور / فوري للنص)</button>
+            <button type="button" class="btn btn-primary" id="parseActualBtn">تحليل الداتا الفعلية (بدون تهنيج)</button>
             <button type="button" class="btn btn-secondary" id="actClearBtn">مسح</button>
           </div>
+          <div class="muted" id="actFilesInfo" style="margin-top:8px;"></div>
         </div>
 
         <div class="card">
           <h2>معاينة الداتا الفعلية</h2>
-          <div id="actTextView" class="output-box">Seller Name	Route	Actual Nu Shipments	Variance</div>
+          <div id="actTextView" class="output-box">Seller Name	Actual Nu Shipments	Variance</div>
           <div class="row">
             <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. تشغيل المطابقة بالـ AI وإنشاء الجدول النهائي</button>
           </div>
@@ -266,7 +294,7 @@
     <!-- Tab 3: Final Pivot / Reconciliation -->
     <div id="tab3" class="tab-panel">
       <div class="card">
-        <h2>الجدول النهائي للمطابقة</h2>
+        <h2>الجدول النهائي للمطابقة (Pivot)</h2>
         <div class="row" style="margin-top:0;margin-bottom:12px;">
           <button type="button" class="btn btn-primary" id="reconcileBtn">إعادة مطابقة بالـ AI</button>
           <button type="button" class="btn btn-secondary" id="copyFinalBtn">نسخ الجدول (جاهز للإكسيل)</button>
@@ -274,15 +302,13 @@
           <button type="button" class="btn btn-secondary" id="toggleFinalViewBtn">تبديل العرض (جدول / نص)</button>
         </div>
 
-        <div id="finalTableWrap" style="overflow-x:auto;">
+        <div id="finalTableWrap" class="pivot-shell">
           <table>
             <thead>
               <tr>
                 <th>Date</th>
                 <th>Seller Sent By FM</th>
                 <th>Count of Shipments</th>
-                <th>Status</th>
-                <th>Reason</th>
                 <th>Route</th>
                 <th>Actual Nu Shipments</th>
                 <th>Variance</th>
@@ -291,7 +317,7 @@
             <tbody id="finalTableBody"></tbody>
           </table>
         </div>
-        <div id="finalTextView" class="output-box" style="display:none;">Date	Seller Sent By FM	Count of Shipments	Status	Reason	Route	Actual Nu Shipments	Variance</div>
+        <div id="finalTextView" class="output-box" style="display:none;max-width:920px;">Date	Seller Sent By FM	Count of Shipments	Route	Actual Nu Shipments	Variance</div>
         <div class="summary" id="finalSummary">عدد الصفوف: 0</div>
       </div>
     </div>
@@ -305,6 +331,8 @@
     const KEY_STORAGE = "gemini_api_key_shipment_extractor";
     const EFFECTIVE_CONCURRENCY = 2;
     const RETRY_DELAYS_MS = [1500, 3500, 7000, 12000];
+    const PREVIEW_LIMIT = 200;
+    const PARSE_CHUNK_SIZE = 1000;
 
     const apiKeyInput = document.getElementById("apiKeyInput");
     const saveKeyBtn = document.getElementById("saveKeyBtn");
@@ -315,9 +343,8 @@
 
     reportDate.value = new Date().toISOString().slice(0, 10);
 
-    function sleep(ms) {
-      return new Promise(resolve => setTimeout(resolve, ms));
-    }
+    function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+    function yieldToBrowser() { return new Promise(resolve => setTimeout(resolve, 0)); }
 
     function persistKey(showMsg = false) {
       const k = apiKeyInput.value.trim();
@@ -346,9 +373,7 @@
         document.getElementById(btn.dataset.tab).classList.add("active");
       });
     });
-    function openTab(id) {
-      document.querySelector(`.tab-btn[data-tab="${id}"]`).click();
-    }
+    function openTab(id) { document.querySelector(`.tab-btn[data-tab="${id}"]`).click(); }
     document.getElementById("goTab2Btn").addEventListener("click", () => openTab("tab2"));
 
     function showError(msg) {
@@ -365,12 +390,11 @@
       errorBox.style.display = "none";
       noteBox.style.display = "none";
     }
-
     function escapeHtml(s) {
       return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     }
 
-    function fileToBase64(file, maxDim = 1600, quality = 0.85) {
+    function fileToBase64(file, maxDim = 1280, quality = 0.82) {
       return new Promise((resolve, reject) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
@@ -426,7 +450,7 @@
       throw lastError;
     }
 
-    // Tab 1 state
+    // Tab 1: FM Images
     let fmFiles = [];
     let fmRowsByFile = [];
     let fmRows = [];
@@ -480,12 +504,12 @@
     });
 
     function renderFm() {
-      const lines = ["Seller Name\tZone\tShipment Count"];
+      const lines = ["Seller Name\tRoute\tShipment Count"];
       let sum = 0;
       fmRows.forEach(r => {
         const c = Number(r.shipmentCount || 0);
         sum += c;
-        lines.push(`${r.sellerName ?? ""}\t${r.zone ?? ""}\t${c}`);
+        lines.push(`${r.sellerName ?? ""}\t${r.route ?? r.zone ?? ""}\t${c}`);
       });
       fmTextView.textContent = lines.join("\n");
       fmSummary.textContent = `إجمالي FM: ${sum}`;
@@ -513,7 +537,7 @@
             const file = fmFiles[globalIdx];
             try {
               const img = await fileToBase64(file);
-              const prompt = `Extract shipment summary rows. Return ONLY JSON array of {"sellerName":string,"zone":string,"shipmentCount":number}.`;
+              const prompt = `Extract shipment summary rows from this FM image. Copy the exact route/line name shown in the image into "route" (do NOT invent seller addresses). Return ONLY JSON array of {"sellerName":string,"route":string,"shipmentCount":number}.`;
               const parsed = await callGeminiWithRetry(
                 [{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }],
                 apiKey
@@ -537,7 +561,7 @@
         updateRetryFailedBtn();
 
         if (errors.length) {
-          showError(`تم حفظ النتائج الناجحة، لكن تعذر استخراج ${errors.length} صورة بعد المحاولات:\n${errors.join("\n")}`);
+          showError(`تم حفظ النتائج الناجحة، لكن تعذر استخراج ${errors.length} صورة:\n${errors.join("\n")}`);
         } else {
           showNote(`تم استخراج ${fmRows.length} صف من صور FM بنجاح.`);
         }
@@ -548,55 +572,82 @@
       }
     }
 
-    document.getElementById("fmExtractBtn").addEventListener("click", () => {
-      extractFmIndices(fmFiles.map((_, idx) => idx));
-    });
-    fmRetryFailedBtn.addEventListener("click", () => {
-      if (failedFileIndices.length) extractFmIndices(failedFileIndices);
-    });
+    document.getElementById("fmExtractBtn").addEventListener("click", () => extractFmIndices(fmFiles.map((_, idx) => idx)));
+    fmRetryFailedBtn.addEventListener("click", () => { if (failedFileIndices.length) extractFmIndices(failedFileIndices); });
     document.getElementById("fmCopyBtn").addEventListener("click", () => navigator.clipboard.writeText(fmTextView.textContent));
 
-    // Tab 2 state
+    // Tab 2: Actual Sheet / Data (non-blocking)
     let actualFiles = [];
     let actualRows = [];
     const actFileInput = document.getElementById("actFileInput");
     const actDropzone = document.getElementById("actDropzone");
     const actTextView = document.getElementById("actTextView");
     const actualPaste = document.getElementById("actualPaste");
+    const actFilesInfo = document.getElementById("actFilesInfo");
+
+    function updateActFilesInfo() {
+      actFilesInfo.textContent = actualFiles.length
+        ? `الملفات المختارة: ${actualFiles.map(f => f.name).join(" ، ")}`
+        : "";
+    }
 
     document.getElementById("actPickBtn").addEventListener("click", () => actFileInput.click());
     actFileInput.addEventListener("change", e => {
       actualFiles = [...actualFiles, ...Array.from(e.target.files)];
       actFileInput.value = "";
-      showNote(`تم اختيار ${actualFiles.length} ملف/صورة للداتا الفعلية.`);
+      updateActFilesInfo();
     });
     ["dragenter","dragover"].forEach(ev => actDropzone.addEventListener(ev, e => { e.preventDefault(); actDropzone.classList.add("dragover"); }));
     ["dragleave","drop"].forEach(ev => actDropzone.addEventListener(ev, e => { e.preventDefault(); actDropzone.classList.remove("dragover"); }));
     actDropzone.addEventListener("drop", e => {
       actualFiles = [...actualFiles, ...Array.from(e.dataTransfer.files)];
-      showNote(`تم إسقاط ${actualFiles.length} ملف/صورة للداتا الفعلية.`);
+      updateActFilesInfo();
     });
 
-    function parseDelimitedText(text) {
-      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    function parseLineToRow(line) {
+      if (/^(sailer|seller|route|grand total|variance|actual)/i.test(line)) return null;
+      let parts = line.split(/\t|,|;|\|/).map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2) parts = line.split(/\s{2,}/).map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2) {
+        const m = line.match(/^(.+?)\s+(-?\d+(?:\.\d+)?)$/);
+        if (m) parts = [m[1].trim(), m[2].trim()];
+      }
+      if (parts.length < 2) return null;
+      const sellerName = parts[0];
+      const num = Number(parts[1].replace(/[^\d.-]/g, ""));
+      if (Number.isNaN(num)) return null;
+      return { sellerName, actualCount: num, variance: parts[2] ?? "" };
+    }
+
+    async function parseDelimitedTextAsync(text, onProgress) {
+      const rawLines = text.split(/\r?\n/);
       const rows = [];
-      for (const line of lines) {
-        if (/^(sailer|seller|route|grand total)/i.test(line)) continue;
-        const parts = line.split(/\t|,|;/).map(s => s.trim());
-        if (parts.length >= 2) {
-          const sellerName = parts[0];
-          const num = Number(parts[1].replace(/[^\d.-]/g, ""));
-          if (!Number.isNaN(num)) {
-            rows.push({ sellerName, route: parts[2] || "", actualCount: num, variance: parts[3] ?? "" });
-          }
+      const total = rawLines.length;
+      for (let i = 0; i < total; i += PARSE_CHUNK_SIZE) {
+        const end = Math.min(i + PARSE_CHUNK_SIZE, total);
+        for (let j = i; j < end; j++) {
+          const line = rawLines[j].trim();
+          if (!line) continue;
+          const row = parseLineToRow(line);
+          if (row) rows.push(row);
         }
+        if (onProgress) onProgress(end, total);
+        await yieldToBrowser();
       }
       return rows;
     }
 
     function renderActual() {
-      const lines = ["Seller Name\tRoute\tActual Nu Shipments\tVariance"];
-      actualRows.forEach(r => lines.push(`${r.sellerName ?? ""}\t${r.route ?? ""}\t${r.actualCount ?? ""}\t${r.variance ?? ""}`));
+      const total = actualRows.length;
+      const shown = actualRows.slice(0, PREVIEW_LIMIT);
+      const lines = ["Seller Name\tActual Nu Shipments\tVariance"];
+      for (let i = 0; i < shown.length; i++) {
+        const r = shown[i];
+        lines.push(`${r.sellerName ?? ""}\t${r.actualCount ?? 0}\t${r.variance ?? ""}`);
+      }
+      if (total > PREVIEW_LIMIT) {
+        lines.push(`... (${total - PREVIEW_LIMIT} صف إضافي محفوظين للمطابقة)`);
+      }
       actTextView.textContent = lines.join("\n");
     }
 
@@ -604,36 +655,70 @@
       clearMessages();
       persistKey(false);
       const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
-      const rows = [];
+      const btn = document.getElementById("parseActualBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      const collected = [];
+      const rawText = actualPaste.value.trim();
 
-      if (actualPaste.value.trim()) {
-        rows.push(...parseDelimitedText(actualPaste.value));
-      }
-
-      for (const f of actualFiles) {
-        if (f.type.startsWith("image/")) {
-          if (!apiKey) return showError("أدخل Gemini API Key لتحليل صور الشيت.");
-          const img = await fileToBase64(f);
-          const prompt = `Extract rows from this sheet/pivot image. Return ONLY JSON array of {"sellerName":string,"route":string,"actualCount":number,"variance":number|string}. Ignore Grand Total.`;
-          const parsed = await callGeminiWithRetry([{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }], apiKey);
-          if (Array.isArray(parsed)) rows.push(...parsed);
-        } else {
-          const txt = await f.text();
-          rows.push(...parseDelimitedText(txt));
+      try {
+        if (rawText) {
+          btn.textContent = "جاري تحليل النص...";
+          const localRows = await parseDelimitedTextAsync(rawText, (done, total) => {
+            btn.textContent = `جاري تحليل النص (${Math.min(done, total)}/${total})...`;
+          });
+          if (localRows.length) {
+            for (let i = 0; i < localRows.length; i += PARSE_CHUNK_SIZE) {
+              collected.push(...localRows.slice(i, i + PARSE_CHUNK_SIZE));
+            }
+          } else if (apiKey) {
+            btn.textContent = "جاري التحليل بالـ AI...";
+            const prompt = `Extract rows from this pasted sheet text. Return ONLY JSON array of {"sellerName":string,"actualCount":number,"variance":number|string}. Ignore Grand Total.`;
+            const parsed = await callGeminiWithRetry([{ text: prompt + "\n" + rawText }], apiKey);
+            if (Array.isArray(parsed)) collected.push(...parsed);
+          }
         }
-      }
 
-      actualRows = rows;
-      renderActual();
-      showNote(`تم تجهيز ${actualRows.length} صف من الداتا الفعلية.`);
+        for (let i = 0; i < actualFiles.length; i++) {
+          const f = actualFiles[i];
+          btn.textContent = `جاري معالجة الملف (${i + 1}/${actualFiles.length})...`;
+          if (f.type.startsWith("image/")) {
+            if (!apiKey) { showError("أدخل Gemini API Key لتحليل صور الشيت."); return; }
+            const img = await fileToBase64(f);
+            const prompt = `Extract rows from this sheet/pivot image. Return ONLY JSON array of {"sellerName":string,"actualCount":number,"variance":number|string}. Ignore Grand Total.`;
+            const parsed = await callGeminiWithRetry([{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }], apiKey);
+            if (Array.isArray(parsed)) collected.push(...parsed);
+          } else {
+            const txt = await f.text();
+            const fileRows = await parseDelimitedTextAsync(txt);
+            for (let j = 0; j < fileRows.length; j += PARSE_CHUNK_SIZE) {
+              collected.push(...fileRows.slice(j, j + PARSE_CHUNK_SIZE));
+            }
+          }
+          await yieldToBrowser();
+        }
+
+        actualRows = collected;
+        renderActual();
+        if (!actualRows.length) {
+          showError("لم يتم التعرف على أي صف من النص أو الملفات.");
+        } else {
+          showNote(`تم تجهيز ${actualRows.length} صف (المعاينة تعرض أول ${Math.min(PREVIEW_LIMIT, actualRows.length)} صف).`);
+        }
+      } catch (e) {
+        showError(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
     }
 
-    document.getElementById("parseActualBtn").addEventListener("click", () => parseActual().catch(e => showError(e.message)));
+    document.getElementById("parseActualBtn").addEventListener("click", parseActual);
     document.getElementById("actClearBtn").addEventListener("click", () => {
-      actualFiles = []; actualRows = []; actualPaste.value = ""; renderActual();
+      actualFiles = []; actualRows = []; actualPaste.value = ""; updateActFilesInfo(); renderActual();
     });
 
-    // Tab 3: AI Reconciliation
+    // Tab 3: Final Reconciliation (without Status & Reason; Route only from FM images)
     let finalRows = [];
     let finalShowText = false;
 
@@ -644,26 +729,25 @@
       if (!apiKey) return showError("أدخل Gemini API Key أولاً.");
       if (!fmRows.length && !actualRows.length) return showError("ارفع بيانات FM أو الداتا الفعلية أولاً.");
       if (!actualRows.length && actualPaste.value.trim()) {
-        actualRows = parseDelimitedText(actualPaste.value);
+        actualRows = await parseDelimitedTextAsync(actualPaste.value.trim());
         renderActual();
       }
 
       const dateVal = reportDate.value || new Date().toISOString().slice(0, 10);
       const prompt = `
 You are a shipment reconciliation assistant.
-Match FM requested sellers (with their zones from images) against Actual received sheet/pivot rows.
-Rules:
-1. Determine Route/Zone for each seller based on FM images data. If a seller has NO known zone/route in FM images, leave "route" as "" (empty string).
-2. Return ONLY a JSON array of objects with exact keys:
+Match FM requested sellers (with their route/line names from images) against Actual received sheet/pivot rows.
+Strict rules:
+1. "route": Use ONLY the exact route/line name found in FM_DATA for that seller (e.g., line name from the image). Do NOT write seller addresses or regions not in FM_DATA. If the seller has NO route in FM_DATA, set "route" to "" (empty string).
+2. If a seller was requested by FM and NOT present in ACTUAL_DATA (not collected), set "actualNuShipments" to 0.
+3. "variance" = actualNuShipments - countOfShipments.
+4. Return ONLY a JSON array of objects with exact keys:
    - "date": "${dateVal}"
    - "sellerSentByFM": string
    - "countOfShipments": number
-   - "status": string (e.g. "Matched", "Shortage", "Excess", "Missing")
-   - "reason": string
    - "route": string
    - "actualNuShipments": number
    - "variance": number
-3. variance = actualNuShipments - countOfShipments.
 
 FM_DATA: ${JSON.stringify(fmRows)}
 ACTUAL_DATA: ${JSON.stringify(actualRows)}
@@ -689,34 +773,32 @@ ACTUAL_DATA: ${JSON.stringify(actualRows)}
 
     function renderFinal() {
       const tbody = document.getElementById("finalTableBody");
-      tbody.innerHTML = "";
-      const lines = ["Date\tSeller Sent By FM\tCount of Shipments\tStatus\tReason\tRoute\tActual Nu Shipments\tVariance"];
+      const lines = ["Date\tSeller Sent By FM\tCount of Shipments\tRoute\tActual Nu Shipments\tVariance"];
+      const frag = document.createDocumentFragment();
 
       finalRows.forEach(r => {
         const d = r.date || reportDate.value;
         const seller = r.sellerSentByFM ?? "";
         const cnt = Number(r.countOfShipments ?? 0);
-        const status = r.status ?? "";
-        const reason = r.reason ?? "";
         const route = r.route ?? "";
-        const actual = Number(r.actualNuShipments ?? 0);
+        const actual = r.actualNuShipments === "" || r.actualNuShipments === undefined ? 0 : Number(r.actualNuShipments);
         const variance = r.variance !== undefined && r.variance !== "" ? Number(r.variance) : (actual - cnt);
 
-        lines.push(`${d}\t${seller}\t${cnt}\t${status}\t${reason}\t${route}\t${actual}\t${variance}`);
+        lines.push(`${d}\t${seller}\t${cnt}\t${route}\t${actual}\t${variance}`);
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${escapeHtml(d)}</td>
           <td>${escapeHtml(seller)}</td>
           <td>${escapeHtml(cnt)}</td>
-          <td>${escapeHtml(status)}</td>
-          <td>${escapeHtml(reason)}</td>
           <td>${escapeHtml(route)}</td>
           <td>${escapeHtml(actual)}</td>
           <td>${escapeHtml(variance)}</td>
         `;
-        tbody.appendChild(tr);
+        frag.appendChild(tr);
       });
 
+      tbody.innerHTML = "";
+      tbody.appendChild(frag);
       document.getElementById("finalTextView").textContent = lines.join("\n");
       document.getElementById("finalSummary").textContent = `عدد الصفوف: ${finalRows.length}`;
     }
