@@ -101,6 +101,7 @@
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
     .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
     .row {
       display: flex;
       gap: 10px;
@@ -216,7 +217,10 @@
             <span class="muted" id="fmCount">0 صورة</span>
           </div>
           <div id="fmThumbs" class="thumbs"></div>
-          <button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;" id="fmExtractBtn">استخراج بيانات FM</button>
+          <div class="row">
+            <button type="button" class="btn btn-primary" style="flex:1;" id="fmExtractBtn">استخراج بيانات FM</button>
+            <button type="button" class="btn btn-secondary" id="fmRetryFailedBtn" disabled>إعادة محاولة الفاشلة (0)</button>
+          </div>
         </div>
 
         <div class="card">
@@ -299,7 +303,8 @@
   <script>
     const MODEL_ID = "gemini-3.5-flash-lite";
     const KEY_STORAGE = "gemini_api_key_shipment_extractor";
-    const CONCURRENCY = 5;
+    const EFFECTIVE_CONCURRENCY = 2;
+    const RETRY_DELAYS_MS = [1500, 3500, 7000, 12000];
 
     const apiKeyInput = document.getElementById("apiKeyInput");
     const saveKeyBtn = document.getElementById("saveKeyBtn");
@@ -309,6 +314,10 @@
     const noteBox = document.getElementById("noteBox");
 
     reportDate.value = new Date().toISOString().slice(0, 10);
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
 
     function persistKey(showMsg = false) {
       const k = apiKeyInput.value.trim();
@@ -329,7 +338,6 @@
     apiKeyInput.addEventListener("change", () => persistKey(true));
     apiKeyInput.addEventListener("blur", () => persistKey(false));
 
-    // Tabs
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -402,9 +410,27 @@
       return JSON.parse(raw.replace(/```json|```/g, "").trim());
     }
 
+    async function callGeminiWithRetry(parts, apiKey) {
+      let lastError;
+      for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+        try {
+          return await callGemini(parts, apiKey);
+        } catch (err) {
+          lastError = err;
+          const msg = String(err?.message || "");
+          const retryable = /high demand|overloaded|rate|quota|429|503|500|fetch|network/i.test(msg);
+          if (!retryable || attempt === RETRY_DELAYS_MS.length) break;
+          await sleep(RETRY_DELAYS_MS[attempt]);
+        }
+      }
+      throw lastError;
+    }
+
     // Tab 1 state
     let fmFiles = [];
-    let fmRows = []; // { sellerName, zone, shipmentCount }
+    let fmRowsByFile = [];
+    let fmRows = [];
+    let failedFileIndices = [];
 
     const fmFileInput = document.getElementById("fmFileInput");
     const fmDropzone = document.getElementById("fmDropzone");
@@ -412,6 +438,13 @@
     const fmCount = document.getElementById("fmCount");
     const fmTextView = document.getElementById("fmTextView");
     const fmSummary = document.getElementById("fmSummary");
+    const fmRetryFailedBtn = document.getElementById("fmRetryFailedBtn");
+
+    function updateRetryFailedBtn() {
+      const n = failedFileIndices.length;
+      fmRetryFailedBtn.textContent = `إعادة محاولة الفاشلة (${n})`;
+      fmRetryFailedBtn.disabled = n === 0;
+    }
 
     document.getElementById("fmPickBtn").addEventListener("click", () => fmFileInput.click());
     fmFileInput.addEventListener("change", e => { addFmFiles(e.target.files); fmFileInput.value = ""; });
@@ -422,6 +455,9 @@
     function addFmFiles(list) {
       const imgs = Array.from(list).filter(f => f.type.startsWith("image/"));
       fmFiles = [...fmFiles, ...imgs];
+      fmRowsByFile = new Array(fmFiles.length).fill(null);
+      failedFileIndices = [];
+      updateRetryFailedBtn();
       fmCount.textContent = `${fmFiles.length} صورة`;
       fmThumbs.innerHTML = "";
       fmFiles.forEach(f => {
@@ -432,11 +468,15 @@
         d.appendChild(img);
         fmThumbs.appendChild(d);
       });
-      if (document.getElementById("fmAutoExtract").checked && fmFiles.length) extractFm();
+      if (document.getElementById("fmAutoExtract").checked && fmFiles.length) {
+        extractFmIndices(fmFiles.map((_, idx) => idx));
+      }
     }
 
     document.getElementById("fmClearBtn").addEventListener("click", () => {
-      fmFiles = []; fmRows = []; fmThumbs.innerHTML = ""; fmCount.textContent = "0 صورة"; renderFm();
+      fmFiles = []; fmRowsByFile = []; fmRows = []; failedFileIndices = [];
+      updateRetryFailedBtn();
+      fmThumbs.innerHTML = ""; fmCount.textContent = "0 صورة"; renderFm();
     });
 
     function renderFm() {
@@ -451,7 +491,7 @@
       fmSummary.textContent = `إجمالي FM: ${sum}`;
     }
 
-    async function extractFm() {
+    async function extractFmIndices(indices) {
       clearMessages();
       persistKey(false);
       const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE) || "";
@@ -460,37 +500,65 @@
 
       const btn = document.getElementById("fmExtractBtn");
       btn.disabled = true;
+      fmRetryFailedBtn.disabled = true;
+
       let done = 0;
-      const results = new Array(fmFiles.length);
+      const errors = [];
+      const nextFailed = new Set(failedFileIndices.filter(idx => !indices.includes(idx)));
+
       try {
-        for (let i = 0; i < fmFiles.length; i += CONCURRENCY) {
-          const chunk = fmFiles.slice(i, i + CONCURRENCY);
-          const out = await Promise.all(chunk.map(async (file, idx) => {
-            const img = await fileToBase64(file);
-            const prompt = `Extract shipment summary rows. Return ONLY JSON array of {"sellerName":string,"zone":string,"shipmentCount":number}.`;
-            const parsed = await callGemini([{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }], apiKey);
-            done++;
-            btn.textContent = `جاري استخراج FM (${done}/${fmFiles.length})...`;
-            return { idx: i + idx, rows: Array.isArray(parsed) ? parsed : [parsed] };
+        for (let i = 0; i < indices.length; i += EFFECTIVE_CONCURRENCY) {
+          const chunk = indices.slice(i, i + EFFECTIVE_CONCURRENCY);
+          await Promise.all(chunk.map(async (globalIdx) => {
+            const file = fmFiles[globalIdx];
+            try {
+              const img = await fileToBase64(file);
+              const prompt = `Extract shipment summary rows. Return ONLY JSON array of {"sellerName":string,"zone":string,"shipmentCount":number}.`;
+              const parsed = await callGeminiWithRetry(
+                [{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }],
+                apiKey
+              );
+              fmRowsByFile[globalIdx] = Array.isArray(parsed) ? parsed : [parsed];
+              nextFailed.delete(globalIdx);
+            } catch (e) {
+              errors.push(`${file.name}: ${e.message}`);
+              nextFailed.add(globalIdx);
+            } finally {
+              done++;
+              btn.textContent = `جاري استخراج FM (${done}/${indices.length})...`;
+            }
           }));
-          out.forEach(o => results[o.idx] = o.rows);
+
+          fmRows = fmRowsByFile.flat().filter(Boolean);
+          renderFm();
         }
-        fmRows = results.flat();
-        renderFm();
-        showNote(`تم استخراج ${fmRows.length} صف من صور FM.`);
-      } catch (e) {
-        showError("خطأ في استخراج FM: " + e.message);
+
+        failedFileIndices = Array.from(nextFailed).sort((a, b) => a - b);
+        updateRetryFailedBtn();
+
+        if (errors.length) {
+          showError(`تم حفظ النتائج الناجحة، لكن تعذر استخراج ${errors.length} صورة بعد المحاولات:\n${errors.join("\n")}`);
+        } else {
+          showNote(`تم استخراج ${fmRows.length} صف من صور FM بنجاح.`);
+        }
       } finally {
         btn.disabled = false;
         btn.textContent = "استخراج بيانات FM";
+        updateRetryFailedBtn();
       }
     }
-    document.getElementById("fmExtractBtn").addEventListener("click", extractFm);
+
+    document.getElementById("fmExtractBtn").addEventListener("click", () => {
+      extractFmIndices(fmFiles.map((_, idx) => idx));
+    });
+    fmRetryFailedBtn.addEventListener("click", () => {
+      if (failedFileIndices.length) extractFmIndices(failedFileIndices);
+    });
     document.getElementById("fmCopyBtn").addEventListener("click", () => navigator.clipboard.writeText(fmTextView.textContent));
 
     // Tab 2 state
     let actualFiles = [];
-    let actualRows = []; // { sellerName, route, actualCount, variance }
+    let actualRows = [];
     const actFileInput = document.getElementById("actFileInput");
     const actDropzone = document.getElementById("actDropzone");
     const actTextView = document.getElementById("actTextView");
@@ -547,7 +615,7 @@
           if (!apiKey) return showError("أدخل Gemini API Key لتحليل صور الشيت.");
           const img = await fileToBase64(f);
           const prompt = `Extract rows from this sheet/pivot image. Return ONLY JSON array of {"sellerName":string,"route":string,"actualCount":number,"variance":number|string}. Ignore Grand Total.`;
-          const parsed = await callGemini([{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }], apiKey);
+          const parsed = await callGeminiWithRetry([{ text: prompt }, { inline_data: { mime_type: img.mimeType, data: img.data } }], apiKey);
           if (Array.isArray(parsed)) rows.push(...parsed);
         } else {
           const txt = await f.text();
@@ -606,7 +674,7 @@ ACTUAL_DATA: ${JSON.stringify(actualRows)}
       btn.disabled = btn2.disabled = true;
       btn.textContent = "جاري المطابقة...";
       try {
-        const parsed = await callGemini([{ text: prompt }], apiKey);
+        const parsed = await callGeminiWithRetry([{ text: prompt }], apiKey);
         finalRows = Array.isArray(parsed) ? parsed : [];
         renderFinal();
         openTab("tab3");
