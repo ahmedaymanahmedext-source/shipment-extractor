@@ -668,7 +668,8 @@
       }
 
       bindUploadZone("fmPickBtn", "fmFileInput", "fmDropzone", addFmFiles);
-function addActualFiles(list) {
+
+      function addActualFiles(list) {
         const imgs = Array.from(list || []).filter(isImageFile);
         if (!imgs.length) return showError("الملف المختار مش صورة مدعومة.");
         actualFiles.push(...imgs);
@@ -735,6 +736,7 @@ function addActualFiles(list) {
           saveState(true);
         }
       });
+
       function readImageBase64(file) {
         return new Promise((resolve, reject) => {
           const url = safeCreateObjectUrl(file);
@@ -911,12 +913,6 @@ function addActualFiles(list) {
             return showError("الصور القديمة غير موجودة في الذاكرة بعد Refresh؛ ارفعها من جديد.");
           }
           extractIndices(valid);
-        };
-      }
-      if ($("fmCopyBtn")) {
-        $("fmCopyBtn").onclick = async () => {
-          await navigator.clipboard.writeText(fmToTsv());
-          showNote("تم النسخ.");
         };
       }
       if ($("toggleFmTextBtn")) {
@@ -1225,42 +1221,59 @@ function addActualFiles(list) {
         if ($("dash2CopySource")) $("dash2CopySource").value = dash2ToTsv();
       }
 
-      if ($("runReconcileBtn")) $("runReconcileBtn").onclick = reconcile;
-      if ($("reconcileBtn")) $("reconcileBtn").onclick = reconcile;
-      // This runs synchronously during the click, while the browser's user activation is valid.
+      if ($("runReconcileBtn")) $("runReconcileBtn").onclick = () => reconcile();
+      if ($("reconcileBtn")) $("reconcileBtn").onclick = () => reconcile();
+
+      // ===== Robust copy =====
       function legacyCopyNow(text) {
         const temp = document.createElement("textarea");
         try {
           temp.value = String(text ?? "");
           temp.setAttribute("readonly", "");
-          temp.style.position = "fixed";
-          temp.style.top = "0";
-          temp.style.left = "0";
-          temp.style.width = "2px";
-          temp.style.height = "2px";
-          temp.style.opacity = "0.01";
+          // Large enough + inside viewport so Chrome copies the full content
+          temp.style.cssText =
+            "position:fixed;top:0;left:0;width:300px;height:200px;opacity:0;pointer-events:none;z-index:-1;";
           document.body.appendChild(temp);
-          temp.focus();
+          temp.focus({ preventScroll: true });
           temp.select();
-          if (typeof temp.setSelectionRange === "function") temp.setSelectionRange(0, temp.value.length);
+          temp.setSelectionRange(0, temp.value.length);
           return document.execCommand("copy") === true;
         } catch {
           return false;
         } finally {
-          if (temp.parentNode) temp.parentNode.removeChild(temp);
-          else if (document.body && temp.isConnected !== false) {
-            try { document.body.removeChild(temp); } catch {}
-          }
+          temp.remove();
         }
       }
 
-      // Important: legacyCopyNow is called before the first await/Promise.
-      function copyTextNowOrClipboard(text) {
-        if (legacyCopyNow(text)) return Promise.resolve(true);
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          return navigator.clipboard.writeText(String(text ?? "")).then(() => true).catch(() => false);
+      async function copyTextRobust(text) {
+        const str = String(text ?? "");
+
+        // 1) Modern Clipboard API (no size limit, needs secure context + focus)
+        if (navigator.clipboard && window.isSecureContext && document.hasFocus()) {
+          try {
+            await navigator.clipboard.writeText(str);
+            return true;
+          } catch {}
         }
-        return Promise.resolve(false);
+
+        // 2) Legacy execCommand
+        if (legacyCopyNow(str)) return true;
+
+        // 3) Copy event handler fallback
+        try {
+          let done = false;
+          const handler = (e) => {
+            e.clipboardData.setData("text/plain", str);
+            e.preventDefault();
+            done = true;
+          };
+          document.addEventListener("copy", handler, { once: true });
+          document.execCommand("copy");
+          document.removeEventListener("copy", handler);
+          if (done) return true;
+        } catch {}
+
+        return false;
       }
 
       function selectManualCopy(areaId, text) {
@@ -1270,46 +1283,52 @@ function addActualFiles(list) {
         area.style.display = "block";
         area.focus();
         area.select();
-        if (typeof area.setSelectionRange === "function") area.setSelectionRange(0, area.value.length);
+        area.setSelectionRange(0, area.value.length);
         area.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       }
 
-      if ($("copyDash1Btn")) {
-        $("copyDash1Btn").onclick = () => {
-          // Serialize directly from dash1Rows on this click: no stale DOM, no viewport limit.
-          const text = dash1ToTsv();
-          if ($("dash1TextView")) $("dash1TextView").textContent = text;
-          const manualArea = $("dash1CopySource");
-          if (manualArea) manualArea.value = text;
+      function bindCopy(btnId, getText, getCount, areaId, textViewId, label) {
+        const btn = $(btnId);
+        if (!btn) return;
+        btn.onclick = async () => {
+          const text = getText(); // always built from the full array, not from the DOM
+          const count = getCount();
+          if (!count) return showError("مفيش بيانات للنسخ. اضغط مطابقة الأول.");
 
-          copyTextNowOrClipboard(text).then((copied) => {
-            if (copied) {
-              if (manualArea) manualArea.style.display = "none";
-              showNote(`تم نسخ جدول 1 كاملًا: ${dash1Rows.length} صف من البيانات.`);
-            } else {
-              selectManualCopy("dash1CopySource", text);
-              showNote(`المتصفح منع النسخ التلقائي. النص كله (${dash1Rows.length} صف) ظاهر ومحدّد بالكامل تحت جدول 1 — اضغط Ctrl + C فقط.`);
-            }
-          });
+          if ($(textViewId)) $(textViewId).textContent = text;
+          if ($(areaId)) $(areaId).value = text;
+
+          const copied = await copyTextRobust(text);
+          if (copied) {
+            if ($(areaId)) $(areaId).style.display = "none";
+            showNote(`تم نسخ ${label} كاملًا: ${count} صف.`);
+          } else {
+            selectManualCopy(areaId, text);
+            showNote(`المتصفح منع النسخ التلقائي. النص كامل (${count} صف) ظاهر ومحدّد تحت الجدول، اضغط Ctrl + C.`);
+          }
         };
       }
 
-      if ($("copyDash2Btn")) {
-        $("copyDash2Btn").onclick = () => {
-          const text = dash2ToTsv();
-          if ($("dash2TextView")) $("dash2TextView").textContent = text;
-          const manualArea = $("dash2CopySource");
-          if (manualArea) manualArea.value = text;
+      bindCopy("copyDash1Btn", dash1ToTsv, () => dash1Rows.length, "dash1CopySource", "dash1TextView", "جدول 1");
+      bindCopy("copyDash2Btn", dash2ToTsv, () => dash2Rows.length, "dash2CopySource", "dash2TextView", "جدول 2");
 
-          copyTextNowOrClipboard(text).then((copied) => {
-            if (copied) {
-              if (manualArea) manualArea.style.display = "none";
-              showNote(`تم نسخ جدول 2 كاملًا: ${dash2Rows.length} صف من البيانات.`);
-            } else {
-              selectManualCopy("dash2CopySource", text);
-              showNote(`المتصفح منع النسخ التلقائي. النص كله (${dash2Rows.length} صف) ظاهر ومحدّد بالكامل تحت جدول 2 — اضغط Ctrl + C فقط.`);
+      if ($("fmCopyBtn")) {
+        $("fmCopyBtn").onclick = async () => {
+          if (!fmRows.length) return showError("مفيش بيانات FM للنسخ.");
+          const ok = await copyTextRobust(fmToTsv());
+          if (ok) showNote(`تم نسخ ${fmRows.length} صف.`);
+          else {
+            const el = $("fmTextView");
+            if (el) {
+              el.style.display = "block";
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              const sel = window.getSelection();
+              sel.removeAllRanges();
+              sel.addRange(range);
             }
-          });
+            showNote("المتصفح منع النسخ التلقائي. النص ظاهر ومحدّد، اضغط Ctrl + C.");
+          }
         };
       }
 
@@ -1325,6 +1344,7 @@ function addActualFiles(list) {
           if (el) el.style.display = el.style.display === "block" ? "none" : "block";
         };
       }
+
       const dl = (name, txt) => {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob(["\uFEFF" + String(txt || "").replace(/\t/g, ",")], { type: "text/csv;charset=utf-8;" }));
