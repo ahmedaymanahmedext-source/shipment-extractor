@@ -1295,6 +1295,7 @@
              .replace(/x/g, "ks").replace(/[aeiouyw\s]/g, "").replace(/(.)\1+/g, "$1");
         return t;
       }
+      const wordSks = (name) => String(name ?? "").split(/\s+/).map((w) => skeleton(w)).filter((w) => w.length >= 1);
       function lev(a, b) {
         const m = a.length, n = b.length;
         if (!m) return n;
@@ -1315,12 +1316,17 @@
         const cand = [];
         u.act.forEach((bn) => {
           const sb = skeleton(bn);
-          if (sb.length < 3) return;
+          if (sb.length < 2) return;
           u.fm.forEach((an) => {
             const sa = skeleton(an);
-            if (sa.length < 3) return;
-            let sc = sim(sa, sb);
-            if ((sa.includes(sb) || sb.includes(sa)) && Math.min(sa.length, sb.length) >= 4) sc = Math.max(sc, 0.85);
+            if (sa.length < 2) return;
+            let sc = 0;
+            if (sa.length >= 3 && sb.length >= 3) {
+              sc = sim(sa, sb);
+              if ((sa.includes(sb) || sb.includes(sa)) && Math.min(sa.length, sb.length) >= 4) sc = Math.max(sc, 0.85);
+            }
+            // whole-word match, e.g. "ديدا" ~ "Dida Store"
+            if (sa === sb || wordSks(an).includes(sb) || wordSks(bn).includes(sa)) sc = Math.max(sc, 0.9);
             if (sc >= 0.78) cand.push({ an, bn, sc });
           });
         });
@@ -1404,7 +1410,7 @@
         const ordered = [...fmNames.filter((n) => missing.has(n)), ...fmNames.filter((n) => !missing.has(n))];
         let html = "";
         if (manualExtras.length) {
-          html += '<p class="muted">أسماء وصلت فعلياً ومش مربوطة بسيلر في FM. اختار السيلر المقابل ليها:</p>';
+          html += `<p class="muted">أسماء وصلت فعلياً ومش مربوطة بسيلر في FM. اختار السيلر المقابل ليها (متاح ${ordered.length} سيلر من FM):</p>`;
           manualExtras.forEach((n, i) => {
             html += `<div class="row" style="margin-bottom:6px;"><strong style="min-width:170px;">${esc(n)}</strong><span class="muted">←</span>` +
               `<div class="combo"><input type="text" data-i="${i}" placeholder="اكتب للبحث في سيلرز FM..." autocomplete="off" /><div class="combo-list"></div></div></div>`;
@@ -1429,7 +1435,8 @@
           const sq = skeleton(q);
           const list = !t ? opts : opts.filter((o) => {
             const lo = o.toLowerCase();
-            return lo.includes(t) || (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq));
+            return lo.includes(t) || (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq)) ||
+              (sq.length >= 1 && wordSks(o).some((w) => w === sq || (sq.length >= 2 && w.startsWith(sq))));
           });
           return list.slice(0, 60);
         };
@@ -1440,9 +1447,10 @@
           const missing = new Set(dash2Rows.map((r) => r.seller));
           const found = comboMatches(inp.value, opts, missing);
           closeCombos();
+          const item = (o) => `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span>${missing.has(o) ? "<small>لم يُستلم</small>" : ""}</div>`;
           list.innerHTML = found.length
-            ? found.map((o) => `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span>${missing.has(o) ? "<small>لم يُستلم</small>" : ""}</div>`).join("")
-            : '<div class="combo-empty">مفيش نتائج مطابقة</div>';
+            ? found.map(item).join("")
+            : `<div class="combo-empty">مفيش اسم مطابق لـ "${esc(inp.value)}" في FM (${opts.length} سيلر متاح). دي كل السيلرز المتاحة:</div>` + opts.map(item).join("");
           list.style.display = "block";
         };
         const linkExtra = (inp, an) => {
