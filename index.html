@@ -798,11 +798,18 @@
         return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
       }
 
+      // Normalize route/VPU names (e.g. Arabic report title -> "VPU Nozha")
+      const normalizeRoute = (r) => {
+        const t = String(r ?? "").trim();
+        if (/نزه|nozha|nozah|nuzha/i.test(t)) return "VPU Nozha";
+        return t;
+      };
+
       function rebuildFm() {
         const map = new Map();
         const add = (item) => {
           const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
-          const route = String(item?.route ?? item?.zone ?? "").trim().slice(0, 60);
+          const route = normalizeRoute(String(item?.route ?? item?.zone ?? "").trim().slice(0, 60));
           const shipmentCount = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
           if (!sellerName && !shipmentCount) return;
           const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}`;
@@ -857,7 +864,10 @@
 
         const nextFailed = new Set(failedIndices.filter((i) => !validIndices.includes(i) && i < fmFiles.length));
         const prompt =
-          'Extract FM rows from EACH image in order. Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
+          'Extract FM rows from EACH image in order. ' +
+          'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
+          'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
+          'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
 
         while (activeJob.queue.length) {
           const batch = activeJob.queue.splice(0, BATCH_SIZE);
@@ -1173,7 +1183,7 @@
             date: dateVal,
             seller: fm.sellerName,
             fmCount: Number(fm.shipmentCount || 0),
-            route: fm.route || "",
+            route: normalizeRoute(fm.route) || "",
             actual: act,
             variance: act - Number(fm.shipmentCount || 0),
             note: act === 0 ? "Not Collected" : ""
