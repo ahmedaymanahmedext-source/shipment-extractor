@@ -937,6 +937,37 @@ function addActualFiles(list) {
         };
       }
 
+      // Aliases are explicit: extend these lists with the seller's verified spellings.
+      const SELLER_ALIASES = {
+        Agyad: ["Agyad", "أجياد", "اجياد"],
+        Alsafeer: ["Alsafeer", "Al Safeer", "السفير"],
+        Alsalam: ["Alsalam", "Al Salam", "السلام"],
+        Decathlon: ["Decathlon", "ديكاثلون", "ديكاتلون"],
+        ElRawda: ["ElRawda", "El Rawda", "Al Rawda", "الروضة", "الروضه"],
+        "LC Waikiki": ["LC Waikiki", "LCWaikiki", "إل سي وايكيكي", "ال سي وايكيكي", "ال سي واكيكي"],
+        oscar: ["oscar", "أوسكار", "اوسكار", "اوسكر"],
+        Paric: ["Paric", "باريك"],
+        "R&D": ["R&D", "R and D", "R D", "RD", "آر أند دي", "ار اند دي", "ار دي"]
+      };
+
+      function normalizeSeller(name) {
+        const clean = (value) => String(value ?? "")
+          .normalize("NFKC")
+          .toLowerCase()
+          .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+          .replace(/[أإآ]/g, "ا")
+          .replace(/ى/g, "ي")
+          .replace(/ة/g, "ه")
+          .replace(/[^\p{L}\p{N}\s]/gu, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const key = clean(name);
+        for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
+          if (aliases.some((alias) => clean(alias) === key)) return clean(canonical);
+        }
+        return key;
+      }
+
       const actualExceptionPatterns = [
         ["إجازة", /إجازة|اجازة|\b(?:vacation|leave|off)\b/i],
         ["مش جاهز", /مش\s+جاهز|غير\s+جاهز|\b(?:not\s+ready|pending)\b/i],
@@ -1007,7 +1038,14 @@ function addActualFiles(list) {
           if (!t || collectException(line, "Sheet")) return;
           const cols = t.split(/\t|,|;/).map((x) => x.trim());
           const qty = Number(cols[cols.length - 1]);
-          if (cols.length >= 2 && !Number.isNaN(qty)) add(cols.slice(0, -1).join(" "), qty, "Sheet");
+          if (cols.length >= 2 && cols[cols.length - 1] !== "" && Number.isFinite(qty)) {
+            add(cols.slice(0, -1).join(" "), qty, "Sheet");
+          } else {
+            const received = t.match(/^(?:تم\s+)?(?:استلام|إستلام)\s+(\d+)\s*(?:اوردرات|أوردرات|اوردر|أوردر|طلبات|طلب|شحنات|شحنة|orders?)\s+(.+)$/i);
+            const named = t.match(/^(.+?)[\s:：\-–—]+(\d+)$/);
+            if (received) add(received[2], received[1], "Sheet");
+            else if (named) add(named[1], named[2], "Sheet");
+          }
         });
         actualRows = Array.from(map.values());
         renderActual();
@@ -1059,12 +1097,19 @@ function addActualFiles(list) {
       function reconcile() {
         parseActual();
         const dateVal = reportDate?.value || "";
-        const map = new Map(actualRows.map((r) => [r.sellerName.toLowerCase(), r]));
+        const map = new Map();
+        actualRows.forEach((r) => {
+          const key = normalizeSeller(r.sellerName);
+          if (!key) return;
+          const existing = map.get(key);
+          if (existing) existing.actual += Number(r.actual || 0);
+          else map.set(key, { ...r, actual: Number(r.actual || 0) });
+        });
         const seen = new Set();
         dash1Rows = [];
         dash2Rows = [];
         fmRows.forEach((fm) => {
-          const k = String(fm.sellerName || "").toLowerCase();
+          const k = normalizeSeller(fm.sellerName);
           const m = map.get(k);
           const act = m ? Number(m.actual || 0) : 0;
           if (m) seen.add(k);
@@ -1079,8 +1124,8 @@ function addActualFiles(list) {
           };
           (act > 0 ? dash1Rows : dash2Rows).push(row);
         });
-        actualRows.forEach((act) => {
-          if (!seen.has(act.sellerName.toLowerCase())) {
+        map.forEach((act, key) => {
+          if (!seen.has(key)) {
             dash1Rows.push({
               date: dateVal,
               seller: act.sellerName,
