@@ -589,6 +589,9 @@
           aiAliases = {};
           localStorage.removeItem("shipment_extractor_route_overrides_v1");
           routeOverrides = {};
+          fmHashes.clear();
+          actualHashes.clear();
+          queuedFm.clear();
           fmFiles = [];
           fmRowsByFile = [];
           fmRows = [];
@@ -650,9 +653,44 @@
         }
       }
 
-      function addFmFiles(list) {
-        const imgs = Array.from(list || []).filter(isImageFile);
-        if (!imgs.length) return showError("الملف المختار مش صورة مدعومة.");
+      // ===== Duplicate protection: every image is processed once =====
+      const fmHashes = new Set();
+      const actualHashes = new Set();
+      const queuedFm = new Set();
+
+      async function fileHash(file) {
+        try {
+          const buf = await file.arrayBuffer();
+          if (window.crypto?.subtle) {
+            const h = await crypto.subtle.digest("SHA-256", buf);
+            return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+          }
+          let h = 2166136261;
+          const u = new Uint8Array(buf);
+          for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619); }
+          return `${(h >>> 0).toString(16)}-${u.length}`;
+        } catch {
+          return `${file.name}|${file.size}|${file.lastModified}`;
+        }
+      }
+
+      async function dropDuplicates(files, seen) {
+        const fresh = [];
+        let dup = 0;
+        for (const f of files) {
+          const h = await fileHash(f);
+          if (seen.has(h)) { dup++; continue; }
+          seen.add(h);
+          fresh.push(f);
+        }
+        return { fresh, dup };
+      }
+
+      async function addFmFiles(list) {
+        const picked = Array.from(list || []).filter(isImageFile);
+        if (!picked.length) return showError("الملف المختار مش صورة مدعومة.");
+        const { fresh: imgs, dup } = await dropDuplicates(picked, fmHashes);
+        if (!imgs.length) return showNote(`كل الصور دي مكررة ومرفوعة قبل كده (${dup}) — اتجاهلت.`);
         const start = fmFiles.length;
         fmFiles.push(...imgs);
         fmRowsByFile.push(...new Array(imgs.length).fill(null));
@@ -680,13 +718,16 @@
         if ($("fmAutoExtract")?.checked) {
           extractIndices(imgs.map((_, i) => start + i));
         }
+        if (dup) showNote(`تم تجاهل ${dup} صورة مكررة. هيتعالج ${imgs.length} صورة جديدة بس.`);
       }
 
       bindUploadZone("fmPickBtn", "fmFileInput", "fmDropzone", addFmFiles);
 
-      function addActualFiles(list) {
-        const imgs = Array.from(list || []).filter(isImageFile);
-        if (!imgs.length) return showError("الملف المختار مش صورة مدعومة.");
+      async function addActualFiles(list) {
+        const picked = Array.from(list || []).filter(isImageFile);
+        if (!picked.length) return showError("الملف المختار مش صورة مدعومة.");
+        const { fresh: imgs, dup } = await dropDuplicates(picked, actualHashes);
+        if (!imgs.length) return showNote(`كل الصور دي مكررة ومرفوعة قبل كده (${dup}) — اتجاهلت.`);
         actualFiles.push(...imgs);
         if ($("actFilesInfo")) {
           $("actFilesInfo").textContent = actualFiles.map((f) => f.name).join(" ، ");
@@ -856,10 +897,15 @@
       }
 
       async function extractIndices(indices) {
-        const validIndices = (indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < fmFiles.length);
-        if (!validIndices.length) return showError("لا توجد صور صالحة للاستخراج (أعد رفع الصور بعد Refresh).");
+        const inRange = (indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < fmFiles.length);
+        if (!inRange.length) return showError("لا توجد صور صالحة للاستخراج (أعد رفع الصور بعد Refresh).");
+        // an image that was already extracted, or is already waiting in the queue, is never sent again
+        const validIndices = [...new Set(inRange)].filter((i) => fmRowsByFile[i] == null && !queuedFm.has(i));
+        if (!validIndices.length) return showNote("كل الصور اتعالجت قبل كده، مفيش حاجة جديدة للاستخراج.");
+        validIndices.forEach((i) => queuedFm.add(i));
         if (activeJob) {
           activeJob.queue.push(...validIndices);
+          activeJob.total += validIndices.length;
           return;
         }
         clearMsg();
@@ -891,7 +937,7 @@
               activeJob.done++;
             }
           }
-          if (!valid.length) continue;
+          if (!valid.length) { batch.forEach((i) => queuedFm.delete(i)); continue; }
           try {
             const parsed = await callGemini(parts);
             if (Array.isArray(parsed) && parsed.length === valid.length && Array.isArray(parsed[0])) {
@@ -911,6 +957,7 @@
             valid.forEach((idx) => nextFailed.add(idx));
             activeJob.errors.push(e.message || "فشل الاستخراج");
           } finally {
+            batch.forEach((i) => queuedFm.delete(i));
             activeJob.done += valid.length;
             if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة (${activeJob.done}/${activeJob.total})`;
           }
@@ -952,6 +999,8 @@
           fmRowsByFile = [];
           fmRows = [];
           failedIndices = [];
+          fmHashes.clear();
+          queuedFm.clear();
           if ($("fmThumbs")) $("fmThumbs").innerHTML = "";
           if ($("fmCount")) $("fmCount").textContent = "0 صورة";
           updateRetryBtn();
