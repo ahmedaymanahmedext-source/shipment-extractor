@@ -343,6 +343,7 @@
           </table>
         </div>
         <div id="dash1TextView" class="output-box"></div>
+        <textarea id="dash1CopySource" readonly aria-label="Full table 1 text for manual copy" style="display:none;width:100%;min-height:220px;margin-top:10px;direction:ltr;text-align:left;font-family:monospace;font-size:12px;white-space:pre;"></textarea>
       </div>
 
       <div class="card">
@@ -362,6 +363,7 @@
           </table>
         </div>
         <div id="dash2TextView" class="output-box"></div>
+        <textarea id="dash2CopySource" readonly aria-label="Full table 2 text for manual copy" style="display:none;width:100%;min-height:180px;margin-top:10px;direction:ltr;text-align:left;font-family:monospace;font-size:12px;white-space:pre;"></textarea>
       </div>
     </div>
 
@@ -1219,58 +1221,98 @@ function addActualFiles(list) {
         setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
         if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
         if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
+        if ($("dash1CopySource")) $("dash1CopySource").value = dash1ToTsv();
+        if ($("dash2CopySource")) $("dash2CopySource").value = dash2ToTsv();
       }
 
       if ($("runReconcileBtn")) $("runReconcileBtn").onclick = reconcile;
       if ($("reconcileBtn")) $("reconcileBtn").onclick = reconcile;
-      async function copyTextReliable(text) {
-        const value = String(text ?? "");
-        try {
-          if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(value);
-            return;
-          }
-        } catch {}
+      // This runs synchronously during the click, while the browser's user activation is valid.
+      function legacyCopyNow(text) {
         const temp = document.createElement("textarea");
-        temp.value = value;
-        temp.setAttribute("readonly", "");
-        temp.style.position = "fixed";
-        temp.style.left = "-9999px";
-        temp.style.opacity = "0";
-        document.body.appendChild(temp);
-        temp.focus();
-        temp.select();
-        const copied = document.execCommand("copy");
-        document.body.removeChild(temp);
-        if (!copied) throw new Error("المتصفح منع النسخ التلقائي.");
+        try {
+          temp.value = String(text ?? "");
+          temp.setAttribute("readonly", "");
+          temp.style.position = "fixed";
+          temp.style.top = "0";
+          temp.style.left = "0";
+          temp.style.width = "2px";
+          temp.style.height = "2px";
+          temp.style.opacity = "0.01";
+          document.body.appendChild(temp);
+          temp.focus();
+          temp.select();
+          if (typeof temp.setSelectionRange === "function") temp.setSelectionRange(0, temp.value.length);
+          return document.execCommand("copy") === true;
+        } catch {
+          return false;
+        } finally {
+          if (temp.parentNode) temp.parentNode.removeChild(temp);
+          else if (document.body && temp.isConnected !== false) {
+            try { document.body.removeChild(temp); } catch {}
+          }
+        }
+      }
+
+      // Important: legacyCopyNow is called before the first await/Promise.
+      function copyTextNowOrClipboard(text) {
+        if (legacyCopyNow(text)) return Promise.resolve(true);
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          return navigator.clipboard.writeText(String(text ?? "")).then(() => true).catch(() => false);
+        }
+        return Promise.resolve(false);
+      }
+
+      function selectManualCopy(areaId, text) {
+        const area = $(areaId);
+        if (!area) return;
+        area.value = text;
+        area.style.display = "block";
+        area.focus();
+        area.select();
+        if (typeof area.setSelectionRange === "function") area.setSelectionRange(0, area.value.length);
+        area.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       }
 
       if ($("copyDash1Btn")) {
-        $("copyDash1Btn").onclick = async () => {
+        $("copyDash1Btn").onclick = () => {
+          // Serialize directly from dash1Rows on this click: no stale DOM, no viewport limit.
           const text = dash1ToTsv();
           if ($("dash1TextView")) $("dash1TextView").textContent = text;
-          try {
-            await copyTextReliable(text);
-            showNote(`تم نسخ جدول 1 كاملًا: ${dash1Rows.length} صف من البيانات.`);
-          } catch (err) {
-            if ($("dash1TextView")) $("dash1TextView").style.display = "block";
-            showError(`${err?.message || "تعذر النسخ التلقائي."} ظهر النص الكامل أسفل جدول 1.`);
-          }
+          const manualArea = $("dash1CopySource");
+          if (manualArea) manualArea.value = text;
+
+          copyTextNowOrClipboard(text).then((copied) => {
+            if (copied) {
+              if (manualArea) manualArea.style.display = "none";
+              showNote(`تم نسخ جدول 1 كاملًا: ${dash1Rows.length} صف من البيانات.`);
+            } else {
+              selectManualCopy("dash1CopySource", text);
+              showNote(`المتصفح منع النسخ التلقائي. النص كله (${dash1Rows.length} صف) ظاهر ومحدّد بالكامل تحت جدول 1 — اضغط Ctrl + C فقط.`);
+            }
+          });
         };
       }
+
       if ($("copyDash2Btn")) {
-        $("copyDash2Btn").onclick = async () => {
+        $("copyDash2Btn").onclick = () => {
           const text = dash2ToTsv();
           if ($("dash2TextView")) $("dash2TextView").textContent = text;
-          try {
-            await copyTextReliable(text);
-            showNote(`تم نسخ جدول 2 كاملًا: ${dash2Rows.length} صف من البيانات.`);
-          } catch (err) {
-            if ($("dash2TextView")) $("dash2TextView").style.display = "block";
-            showError(`${err?.message || "تعذر النسخ التلقائي."} ظهر النص الكامل أسفل جدول 2.`);
-          }
+          const manualArea = $("dash2CopySource");
+          if (manualArea) manualArea.value = text;
+
+          copyTextNowOrClipboard(text).then((copied) => {
+            if (copied) {
+              if (manualArea) manualArea.style.display = "none";
+              showNote(`تم نسخ جدول 2 كاملًا: ${dash2Rows.length} صف من البيانات.`);
+            } else {
+              selectManualCopy("dash2CopySource", text);
+              showNote(`المتصفح منع النسخ التلقائي. النص كله (${dash2Rows.length} صف) ظاهر ومحدّد بالكامل تحت جدول 2 — اضغط Ctrl + C فقط.`);
+            }
+          });
         };
       }
+
       if ($("toggleDash1TextBtn")) {
         $("toggleDash1TextBtn").onclick = () => {
           const el = $("dash1TextView");
