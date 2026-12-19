@@ -1400,10 +1400,9 @@
           html += '<p class="muted">أسماء وصلت فعلياً ومش مربوطة بسيلر في FM. اختار السيلر المقابل ليها:</p>';
           manualExtras.forEach((n, i) => {
             html += `<div class="row" style="margin-bottom:6px;"><strong style="min-width:170px;">${esc(n)}</strong><span class="muted">←</span>` +
-              `<select data-i="${i}" style="padding:7px;border-radius:8px;border:1px solid var(--border);min-width:220px;"><option value="">— اختار —</option>` +
-              ordered.map((o, k) => `<option value="${k}">${esc(o)}${missing.has(o) ? " (لم يُستلم)" : ""}</option>`).join("") +
-              "</select></div>";
+              `<input type="text" list="fmNamesList" data-i="${i}" placeholder="ابحث واختار سيلر FM..." autocomplete="off" style="min-width:260px;" /></div>`;
           });
+          html += '<datalist id="fmNamesList">' + ordered.map((o) => `<option value="${esc(o)}">${missing.has(o) ? "(لم يُستلم)" : ""}</option>`).join("") + "</datalist>";
         } else {
           html += '<p class="muted">لا توجد أسماء غير مربوطة.</p>';
         }
@@ -1418,11 +1417,17 @@
 
       if ($("manualLinkBox")) {
         $("manualLinkBox").addEventListener("change", (e) => {
-          const sel = e.target.closest("select[data-i]");
-          if (!sel || sel.value === "") return;
+          const inp = e.target.closest("input[data-i]");
+          if (!inp) return;
           const box = $("manualLinkBox");
-          const bn = manualExtras[Number(sel.dataset.i)];
-          const an = (box._ordered || [])[Number(sel.value)];
+          const typed = inp.value.trim().toLowerCase();
+          if (!typed) return;
+          const an = (box._ordered || []).find((o) => o.toLowerCase() === typed);
+          if (!an) {
+            showError("اختار الاسم من القايمة اللي بتظهر وانت بتكتب (لازم يكون مطابق لاسم موجود في FM).");
+            return;
+          }
+          const bn = manualExtras[Number(inp.dataset.i)];
           const bk = baseKey(bn), ak = baseKey(an);
           if (!bk || !ak) return;
           aiAliases[bk] = ak;
