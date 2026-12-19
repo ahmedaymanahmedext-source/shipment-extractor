@@ -174,6 +174,7 @@
     .status-note { background: var(--ok-bg); color: var(--ok-text); border: 1px solid #bbf7d0; }
     .muted { color: var(--muted); font-size: 12px; }
   </style>
+<base target="_blank">
 </head>
 <body>
   <div class="container">
@@ -937,14 +938,14 @@ function addActualFiles(list) {
         };
       }
 
-      // Aliases are explicit: extend these lists with the seller's verified spellings.
+      // Canonical seller name -> accepted Arabic/English spellings.
       const SELLER_ALIASES = {
         Agyad: ["Agyad", "أجياد", "اجياد"],
         Alsafeer: ["Alsafeer", "Al Safeer", "السفير"],
         Alsalam: ["Alsalam", "Al Salam", "السلام"],
         Decathlon: ["Decathlon", "ديكاثلون", "ديكاتلون"],
         ElRawda: ["ElRawda", "El Rawda", "Al Rawda", "الروضة", "الروضه"],
-        "LC Waikiki": ["LC Waikiki", "LCWaikiki", "إل سي وايكيكي", "ال سي وايكيكي", "ال سي واكيكي"],
+        "LC Waikiki": ["LC Waikiki", "LCWaikiki", "LC وايكيكي", "إل سي وايكيكي", "ال سي وايكيكي", "السي وايكيكي", "ال سي واكيكي"],
         oscar: ["oscar", "أوسكار", "اوسكار", "اوسكر"],
         Paric: ["Paric", "باريك"],
         "R&D": ["R&D", "R and D", "R D", "RD", "آر أند دي", "ار اند دي", "ار دي"]
@@ -962,6 +963,7 @@ function addActualFiles(list) {
           .replace(/\s+/g, " ")
           .trim();
         const key = clean(name);
+        if (!key) return "";
         for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
           if (aliases.some((alias) => clean(alias) === key)) return clean(canonical);
         }
@@ -978,6 +980,7 @@ function addActualFiles(list) {
       function normalizeActualLine(line) {
         return String(line || "")
           .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+          .replace(/[أإآ]/g, "ا")
           .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
           .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
       }
@@ -988,71 +991,94 @@ function addActualFiles(list) {
         return match ? match[0] : null;
       }
 
-      function actualExceptionSeller(line, status) {
+      function actualExceptionSeller(line) {
         let text = normalizeActualLine(line);
         actualExceptionPatterns.forEach(([, pattern]) => {
           text = text.replace(new RegExp(pattern.source, "gi"), " ");
         });
         return text
-          .replace(/تم\s+(?:استلام|إستلام)\s*/g, "")
+          .replace(/تم\s+استلام\s*/g, " ")
           .replace(/\b\d+\b/g, " ")
-          .replace(/(?:اوردرات|أوردرات|اوردر|أوردر|طلبات|طلب|شحنات|شحنة)|\borders?\b/gi, " ")
+          .replace(/(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنة|شحنه)|\borders?\b/gi, " ")
           .replace(/^[\s:,;\t\-–—]+|[\s:,;\t\-–—]+$/g, "")
           .replace(/\s+/g, " ")
           .trim();
+      }
+
+      function parseActualQuantityLine(line) {
+        const t = normalizeActualLine(line).trim();
+        if (!t) return null;
+        const received = t.match(/^(?:تم\s+)?(?:استلام)\s+(\d+)\s*(?:(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنة|شحنه)\s+|orders?\s+)?(.+)$/i);
+        if (received) return { sellerName: received[2].trim(), qty: Number(received[1]) };
+
+        const compactReceived = t.match(/^(\d+)\s*(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنه|orders?)\s+(.+)$/i);
+        if (compactReceived) return { sellerName: compactReceived[2].trim(), qty: Number(compactReceived[1]) };
+
+        const named = t.match(/^(.+?)[\s:：\-–—]+(\d+)$/);
+        if (named) {
+          const sellerName = named[1].replace(/^[\s:：\-–—]+|[\s:：\-–—]+$/g, "").trim();
+          if (sellerName) return { sellerName, qty: Number(named[2]) };
+        }
+        return null;
       }
 
       function parseActual() {
         const map = new Map();
         actualExceptions = [];
         actualCourierCount = 0;
+        let sheetEntriesCount = 0;
+
         const add = (seller, qty, source) => {
-          const name = String(seller || "").trim();
-          const n = Number(qty) || 0;
-          if (!name) return false;
-          const k = name.toLowerCase();
-          map.has(k) ? (map.get(k).actual += n) : map.set(k, { sellerName: name, actual: n, source });
+          const sellerName = String(seller || "").trim();
+          const actual = Number(qty);
+          if (!sellerName || !Number.isFinite(actual)) return false;
+          const k = normalizeSeller(sellerName) || sellerName.toLowerCase();
+          const existing = map.get(k);
+          if (existing) existing.actual += actual;
+          else map.set(k, { sellerName, actual, source });
           return true;
         };
+
         const collectException = (line, source) => {
           const status = classifyException(line);
           if (!status) return false;
           actualExceptions.push({
-            sellerName: actualExceptionSeller(line, status),
+            sellerName: actualExceptionSeller(line),
             status,
             source,
             rawLine: line
           });
           return true;
         };
+
         ($("courierArabicPaste")?.value || "").split(/\r?\n/).forEach((line) => {
-          const t = normalizeActualLine(line).trim();
-          if (!t || collectException(line, "Courier")) return;
-          const received = t.match(/^(?:تم\s+)?(?:استلام|إستلام)\s+(\d+)\s*(?:اوردرات|أوردرات|اوردر|أوردر|طلبات|طلب|شحنات|شحنة|orders?)\s+(.+)$/i);
-          const named = t.match(/^(.+?)[\s:：\-–—]+(\d+)$/);
-          if (received && add(received[2], received[1], "Courier")) actualCourierCount++;
-          else if (named && add(named[1], named[2], "Courier")) actualCourierCount++;
+          if (!line.trim() || collectException(line, "Courier")) return;
+          const parsed = parseActualQuantityLine(line);
+          if (parsed && add(parsed.sellerName, parsed.qty, "Courier")) actualCourierCount++;
         });
+
         ($("actualPaste")?.value || "").split(/\r?\n/).forEach((line) => {
+          if (!line.trim() || collectException(line, "Sheet")) return;
           const t = normalizeActualLine(line).trim();
-          if (!t || collectException(line, "Sheet")) return;
           const cols = t.split(/\t|,|;/).map((x) => x.trim());
-          const qty = Number(cols[cols.length - 1]);
-          if (cols.length >= 2 && cols[cols.length - 1] !== "" && Number.isFinite(qty)) {
-            add(cols.slice(0, -1).join(" "), qty, "Sheet");
+          const qtyText = cols[cols.length - 1] || "";
+          const qty = Number(qtyText);
+          let added = false;
+          if (cols.length >= 2 && qtyText !== "" && Number.isFinite(qty)) {
+            added = add(cols.slice(0, -1).join(" "), qty, "Sheet");
           } else {
-            const received = t.match(/^(?:تم\s+)?(?:استلام|إستلام)\s+(\d+)\s*(?:اوردرات|أوردرات|اوردر|أوردر|طلبات|طلب|شحنات|شحنة|orders?)\s+(.+)$/i);
-            const named = t.match(/^(.+?)[\s:：\-–—]+(\d+)$/);
-            if (received) add(received[2], received[1], "Sheet");
-            else if (named) add(named[1], named[2], "Sheet");
+            const parsed = parseActualQuantityLine(t);
+            if (parsed) added = add(parsed.sellerName, parsed.qty, "Sheet");
           }
+          if (added) sheetEntriesCount++;
         });
+
         actualRows = Array.from(map.values());
-        renderActual();
+        renderActual(sheetEntriesCount);
         saveState();
       }
 
-      function renderActual() {
+      function renderActual(sheetEntriesCount) {
         const tbody = $("actTableBody");
         const total = actualRows.reduce((sum, r) => sum + Number(r.actual || 0), 0);
         if (tbody) {
@@ -1065,14 +1091,24 @@ function addActualFiles(list) {
         const exceptionsBody = $("actExceptionsBody");
         if (exceptionsBody) {
           exceptionsBody.innerHTML = actualExceptions.length
-            ? actualExceptions.map((r) => `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`).join("")
+            ? actualExceptions
+                .map((r) => `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`)
+                .join("")
             : `<tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr>`;
         }
         if ($("actCourierCount")) $("actCourierCount").textContent = String(actualCourierCount);
-        if ($("actIgnoredReturns")) $("actIgnoredReturns").textContent = String(actualExceptions.filter((r) => r.status === "مرتجع").length);
+        if ($("actIgnoredReturns")) {
+          $("actIgnoredReturns").textContent = String(actualExceptions.filter((r) => r.status === "مرتجع").length);
+        }
         if ($("actExceptionsCount")) $("actExceptionsCount").textContent = String(actualExceptions.length);
         if ($("actTotalQty")) $("actTotalQty").textContent = String(total);
         setPill("actDashStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
+        setPill("courierBoxBadge", actualCourierCount > 0 ? "done" : "waiting", actualCourierCount > 0 ? "done" : "waiting");
+
+        const knownSheetCount = Number.isInteger(sheetEntriesCount)
+          ? sheetEntriesCount
+          : actualRows.filter((r) => r.source === "Sheet").length;
+        setPill("sheetBoxBadge", knownSheetCount > 0 ? "done" : "waiting", knownSheetCount > 0 ? "Done" : "Waiting");
       }
 
       if ($("parseActualBtn")) {
