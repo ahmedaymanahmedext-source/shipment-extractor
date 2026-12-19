@@ -1130,8 +1130,10 @@ function addActualFiles(list) {
         };
       }
 
-      function reconcile() {
-        parseActual();
+      function reconcile(options = {}) {
+        const shouldParse = options.parse !== false;
+        const shouldOpenTab = options.openTab !== false;
+        if (shouldParse) parseActual();
         const dateVal = reportDate?.value || "";
         const map = new Map();
         actualRows.forEach((r) => {
@@ -1168,37 +1170,45 @@ function addActualFiles(list) {
               fmCount: 0,
               route: "Extra",
               actual: Number(act.actual || 0),
-              variance: Number(act.actual || 0)
+              variance: Number(act.actual || 0),
+              note: ""
             });
           }
         });
         renderFinal();
         saveState(true);
-        openTab("tab3");
+        if (shouldOpenTab) openTab("tab3");
       }
+
+      const cleanTsvValue = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
+      const dash1ToTsv = () => [
+        "Date\tSeller\tFM\tRoute\tActual\tVariance",
+        ...dash1Rows.map((r) => [r.date, r.seller, r.fmCount, r.route, r.actual, r.variance].map(cleanTsvValue).join("\t"))
+      ].join("\n");
+      const dash2ToTsv = () => [
+        "Date\tSeller\tFM\tRoute\tActual\tVariance\tNote",
+        ...dash2Rows.map((r) => [r.date, r.seller, r.fmCount, r.route, r.actual, r.variance, r.note].map(cleanTsvValue).join("\t"))
+      ].join("\n");
 
       function renderFinal() {
         let sum = 0;
         let extra = 0;
+        dash1Rows.forEach((r) => {
+          sum += Number(r.actual || 0);
+          if (!r.fmCount) extra++;
+        });
         if ($("dash1Body")) {
           $("dash1Body").innerHTML = dash1Rows.length
-            ? dash1Rows
-                .map((r) => {
-                  sum += r.actual;
-                  if (!r.fmCount) extra++;
-                  return `<tr><td>${esc(r.date)}</td><td>${esc(r.seller)}</td><td>${esc(r.fmCount)}</td><td>${esc(r.route)}</td><td>${esc(r.actual)}</td><td>${esc(r.variance)}</td></tr>`;
-                })
-                .join("")
+            ? dash1Rows.map((r) =>
+                `<tr><td>${esc(r.date)}</td><td>${esc(r.seller)}</td><td>${esc(r.fmCount)}</td><td>${esc(r.route)}</td><td>${esc(r.actual)}</td><td>${esc(r.variance)}</td></tr>`
+              ).join("")
             : `<tr><td colspan="6" class="muted" style="text-align:center;">Waiting...</td></tr>`;
         }
         if ($("dash2Body")) {
           $("dash2Body").innerHTML = dash2Rows.length
-            ? dash2Rows
-                .map(
-                  (r) =>
-                    `<tr><td>${esc(r.date)}</td><td>${esc(r.seller)}</td><td>${esc(r.fmCount)}</td><td>${esc(r.route)}</td><td>${esc(r.actual)}</td><td>${esc(r.variance)}</td><td>${esc(r.note)}</td></tr>`
-                )
-                .join("")
+            ? dash2Rows.map((r) =>
+                `<tr><td>${esc(r.date)}</td><td>${esc(r.seller)}</td><td>${esc(r.fmCount)}</td><td>${esc(r.route)}</td><td>${esc(r.actual)}</td><td>${esc(r.variance)}</td><td>${esc(r.note)}</td></tr>`
+              ).join("")
             : `<tr><td colspan="7" class="muted" style="text-align:center;">Waiting...</td></tr>`;
         }
         if ($("kpi1Rows")) $("kpi1Rows").textContent = String(dash1Rows.length);
@@ -1207,24 +1217,60 @@ function addActualFiles(list) {
         if ($("tab3Badge")) $("tab3Badge").textContent = `(${dash1Rows.length + dash2Rows.length})`;
         setPill("dash1Status", dash1Rows.length ? "done" : "waiting", dash1Rows.length ? "Done" : "Waiting");
         setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
-        if ($("dash1TextView")) {
-          $("dash1TextView").textContent = [
-            "Date\tSeller\tFM\tRoute\tActual\tVariance",
-            ...dash1Rows.map((r) => `${r.date}\t${r.seller}\t${r.fmCount}\t${r.route}\t${r.actual}\t${r.variance}`)
-          ].join("\n");
-        }
-        if ($("dash2TextView")) {
-          $("dash2TextView").textContent = [
-            "Date\tSeller\tFM\tRoute\tActual\tVariance\tNote",
-            ...dash2Rows.map((r) => `${r.date}\t${r.seller}\t${r.fmCount}\t${r.route}\t${r.actual}\t${r.variance}\t${r.note}`)
-          ].join("\n");
-        }
+        if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
+        if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
       }
 
       if ($("runReconcileBtn")) $("runReconcileBtn").onclick = reconcile;
       if ($("reconcileBtn")) $("reconcileBtn").onclick = reconcile;
-      if ($("copyDash1Btn")) $("copyDash1Btn").onclick = () => navigator.clipboard.writeText($("dash1TextView")?.textContent || "");
-      if ($("copyDash2Btn")) $("copyDash2Btn").onclick = () => navigator.clipboard.writeText($("dash2TextView")?.textContent || "");
+      async function copyTextReliable(text) {
+        const value = String(text ?? "");
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(value);
+            return;
+          }
+        } catch {}
+        const temp = document.createElement("textarea");
+        temp.value = value;
+        temp.setAttribute("readonly", "");
+        temp.style.position = "fixed";
+        temp.style.left = "-9999px";
+        temp.style.opacity = "0";
+        document.body.appendChild(temp);
+        temp.focus();
+        temp.select();
+        const copied = document.execCommand("copy");
+        document.body.removeChild(temp);
+        if (!copied) throw new Error("المتصفح منع النسخ التلقائي.");
+      }
+
+      if ($("copyDash1Btn")) {
+        $("copyDash1Btn").onclick = async () => {
+          const text = dash1ToTsv();
+          if ($("dash1TextView")) $("dash1TextView").textContent = text;
+          try {
+            await copyTextReliable(text);
+            showNote(`تم نسخ جدول 1 كاملًا: ${dash1Rows.length} صف من البيانات.`);
+          } catch (err) {
+            if ($("dash1TextView")) $("dash1TextView").style.display = "block";
+            showError(`${err?.message || "تعذر النسخ التلقائي."} ظهر النص الكامل أسفل جدول 1.`);
+          }
+        };
+      }
+      if ($("copyDash2Btn")) {
+        $("copyDash2Btn").onclick = async () => {
+          const text = dash2ToTsv();
+          if ($("dash2TextView")) $("dash2TextView").textContent = text;
+          try {
+            await copyTextReliable(text);
+            showNote(`تم نسخ جدول 2 كاملًا: ${dash2Rows.length} صف من البيانات.`);
+          } catch (err) {
+            if ($("dash2TextView")) $("dash2TextView").style.display = "block";
+            showError(`${err?.message || "تعذر النسخ التلقائي."} ظهر النص الكامل أسفل جدول 2.`);
+          }
+        };
+      }
       if ($("toggleDash1TextBtn")) {
         $("toggleDash1TextBtn").onclick = () => {
           const el = $("dash1TextView");
@@ -1243,10 +1289,38 @@ function addActualFiles(list) {
         a.download = name;
         a.click();
       };
-      if ($("downloadCsv1Btn")) $("downloadCsv1Btn").onclick = () => dl("dash1.csv", $("dash1TextView")?.textContent || "");
-      if ($("downloadCsv2Btn")) $("downloadCsv2Btn").onclick = () => dl("dash2.csv", $("dash2TextView")?.textContent || "");
+      if ($("downloadCsv1Btn")) $("downloadCsv1Btn").onclick = () => dl("dash1.csv", dash1ToTsv());
+      if ($("downloadCsv2Btn")) $("downloadCsv2Btn").onclick = () => dl("dash2.csv", dash2ToTsv());
+
+      let liveActualTimer = null;
+
+      function runLiveActualUpdate() {
+        clearTimeout(liveActualTimer);
+        liveActualTimer = null;
+        parseActual();
+        // Refresh reconciliation silently: never interrupt typing by changing tabs.
+        reconcile({ parse: false, openTab: false });
+      }
+
+      function scheduleLiveActualUpdate() {
+        clearTimeout(liveActualTimer);
+        liveActualTimer = setTimeout(runLiveActualUpdate, 100);
+      }
+
+      ["courierArabicPaste", "actualPaste"].forEach((id) => {
+        const input = $(id);
+        if (!input) return;
+        input.addEventListener("input", scheduleLiveActualUpdate);
+        input.addEventListener("change", scheduleLiveActualUpdate);
+      });
 
       loadState();
+
+      // Saved textarea text must also be parsed after a refresh, even if an older
+      // saved state contains empty actualRows/dash rows.
+      if (($("courierArabicPaste")?.value || "").trim() || ($("actualPaste")?.value || "").trim()) {
+        runLiveActualUpdate();
+      }
     })();
   </script>
 </body>
