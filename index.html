@@ -374,7 +374,7 @@
       </div>
       <div class="card">
         <div class="card-head">
-          <h2>ربط الأسماء يدوي (عربي ↔ إنجليزي)</h2>
+          <h2>تحديد Route لكلمة Extra (وربط الأسماء)</h2>
         </div>
         <div id="manualLinkBox"></div>
       </div>
@@ -589,6 +589,8 @@
           localStorage.removeItem(STATE_KEY);
           localStorage.removeItem("shipment_extractor_ai_aliases_v1");
           aiAliases = {};
+          localStorage.removeItem("shipment_extractor_route_overrides_v1");
+          routeOverrides = {};
           fmFiles = [];
           fmRowsByFile = [];
           fmRows = [];
@@ -979,6 +981,12 @@
       let aiAliases = {};
       try { aiAliases = JSON.parse(localStorage.getItem(AI_ALIAS_KEY) || "{}") || {}; } catch { aiAliases = {}; }
 
+      // Route chosen manually for "Extra" sellers: normalized seller key -> route text
+      const ROUTE_OVR_KEY = "shipment_extractor_route_overrides_v1";
+      let routeOverrides = {};
+      try { routeOverrides = JSON.parse(localStorage.getItem(ROUTE_OVR_KEY) || "{}") || {}; } catch { routeOverrides = {}; }
+      const persistRoutes = () => { try { localStorage.setItem(ROUTE_OVR_KEY, JSON.stringify(routeOverrides)); } catch {} };
+
       const cleanName = (value) => String(value ?? "")
         .normalize("NFKC")
         .toLowerCase()
@@ -1222,7 +1230,7 @@
               fmCount: 0,
               status: "Collected",
               reason: "",
-              route: "Extra",
+              route: routeOverrides[key] || "Extra",
               actual: Number(act.actual || 0),
               variance: Number(act.actual || 0),
               notCollectedReason: ""
@@ -1399,7 +1407,7 @@
         }
       }
 
-      // ===== Manual linking panel =====
+      // ===== Manual panel: choose a Route for "Extra" rows (+ optional seller link) =====
       let manualExtras = [];
       function renderManualLinks() {
         const box = $("manualLinkBox");
@@ -1408,19 +1416,30 @@
         const fmNames = [...new Set(fmRows.map((r) => r.sellerName).filter(Boolean))];
         const missing = new Set(dash2Rows.map((r) => r.seller));
         const ordered = [...fmNames.filter((n) => missing.has(n)), ...fmNames.filter((n) => !missing.has(n))];
+
+        // all available routes (from FM + any custom one already chosen), most used first
+        const routeCount = {};
+        fmRows.forEach((r) => { const rt = normalizeRoute(r.route); if (rt) routeCount[rt] = (routeCount[rt] || 0) + 1; });
+        Object.values(routeOverrides).forEach((rt) => { if (rt && !(rt in routeCount)) routeCount[rt] = 0; });
+        const routes = Object.keys(routeCount).sort((x, y) => routeCount[y] - routeCount[x]);
+
         let html = "";
         if (manualExtras.length) {
-          html += `<p class="muted">أسماء وصلت فعلياً ومش مربوطة بسيلر في FM. اختار السيلر المقابل ليها (متاح ${ordered.length} سيلر من FM):</p>`;
+          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route = Extra). اختار ليها الـ Route (متاح ${routes.length} Route). تقدر كمان تربط الاسم بسيلر موجود في FM:</p>`;
           manualExtras.forEach((n, i) => {
-            html += `<div class="row" style="margin-bottom:6px;"><strong style="min-width:170px;">${esc(n)}</strong><span class="muted">←</span>` +
-              `<div class="combo"><input type="text" data-i="${i}" placeholder="ابحث باسم السيلر أو الـ Route (مثلاً VPU Nozha)..." autocomplete="off" /><div class="combo-list"></div></div></div>`;
+            const cur = routeOverrides[normalizeSeller(n)] || "";
+            html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;">${esc(n)}</strong><span class="muted">Route ←</span>` +
+              `<div class="combo"><input type="text" data-kind="route" data-i="${i}" value="${esc(cur)}" placeholder="اختار الـ Route (Extra)..." autocomplete="off" /><div class="combo-list"></div></div>` +
+              (cur ? `<a href="#" data-clr="${i}" style="color:#991b1b;text-decoration:none;" title="رجّعه Extra">×</a>` : "") +
+              `<span class="muted" style="margin-right:12px;">أو ربط بسيلر ←</span>` +
+              `<div class="combo"><input type="text" data-kind="seller" data-i="${i}" placeholder="سيلر FM (اختياري)..." autocomplete="off" /><div class="combo-list"></div></div></div>`;
           });
         } else {
-          html += '<p class="muted">لا توجد أسماء غير مربوطة.</p>';
+          html += '<p class="muted">لا توجد أسماء Extra.</p>';
         }
         const learned = Object.entries(aiAliases);
         if (learned.length) {
-          html += '<p class="muted" style="margin-top:12px;">الروابط المحفوظة (اضغط × لحذف رابط غلط):</p><div class="row">' +
+          html += '<p class="muted" style="margin-top:12px;">روابط الأسماء المحفوظة (اضغط × لحذف رابط غلط):</p><div class="row">' +
             learned.map(([k, v], i) => `<span class="badge">${esc(k)} ← ${esc(v)} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div>";
         }
         const routesBySeller = {};
@@ -1430,46 +1449,68 @@
         });
         box._routes = Object.fromEntries(Object.entries(routesBySeller).map(([k, v]) => [k, [...v].filter(Boolean).join(" ، ")]));
         box._ordered = ordered;
+        box._routeList = routes;
+        box._routeCount = routeCount;
         box.innerHTML = html;
       }
 
       if ($("manualLinkBox")) {
         const comboBox = $("manualLinkBox");
-        const comboMatches = (q, opts, missing) => {
+        const filterOpts = (q, kind) => {
           const t = q.trim().toLowerCase();
-          const ct = cleanName(q);
-          const sq = skeleton(q);
-          const list = !t ? opts : opts.filter((o) => {
-            const lo = o.toLowerCase();
-            return lo.includes(t) || String((comboBox._routes || {})[o] || "").toLowerCase().includes(t) || (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq)) ||
-              (sq.length >= 1 && wordSks(o).some((w) => w === sq || (sq.length >= 2 && w.startsWith(sq))));
-          });
-          return list.slice(0, 60);
+          if (kind === "route") {
+            const all = comboBox._routeList || [];
+            if (!t) return all;
+            const ct = cleanName(q);
+            return all.filter((o) => o.toLowerCase().includes(t) || (ct && cleanName(o).includes(ct)));
+          }
+          const opts = comboBox._ordered || [];
+          if (!t) return opts;
+          const ct = cleanName(q), sq = skeleton(q);
+          return opts.filter((o) => o.toLowerCase().includes(t) || String((comboBox._routes || {})[o] || "").toLowerCase().includes(t) ||
+            (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq)) ||
+            (sq.length >= 1 && wordSks(o).some((w) => w === sq || (sq.length >= 2 && w.startsWith(sq)))));
         };
         const closeCombos = () => comboBox.querySelectorAll(".combo-list").forEach((l) => (l.style.display = "none"));
-        const showCombo = (inp) => {
+        const showCombo = (inp, showAll) => {
+          const kind = inp.dataset.kind;
           const list = inp.parentElement.querySelector(".combo-list");
-          const opts = comboBox._ordered || [];
           const missing = new Set(dash2Rows.map((r) => r.seller));
-          const found = comboMatches(inp.value, opts, missing);
+          const found = filterOpts(showAll ? "" : inp.value, kind).slice(0, 80);
           closeCombos();
-          const item = (o) => `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${esc((comboBox._routes || {})[o] || "")}${missing.has(o) ? " • لم يُستلم" : ""}</small></div>`;
-          list.innerHTML = found.length
-            ? found.map(item).join("")
-            : `<div class="combo-empty">مفيش اسم مطابق لـ "${esc(inp.value)}" في FM (${opts.length} سيلر متاح). دي كل السيلرز المتاحة:</div>` + opts.map(item).join("");
+          const item = (o) => kind === "route"
+            ? `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${(comboBox._routeCount || {})[o] || 0} سيلر</small></div>`
+            : `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${esc((comboBox._routes || {})[o] || "")}${missing.has(o) ? " • لم يُستلم" : ""}</small></div>`;
+          let html = found.map(item).join("");
+          const typed = inp.value.trim();
+          if (kind === "route" && !showAll && typed && !found.some((o) => o.toLowerCase() === typed.toLowerCase())) {
+            html += `<div class="combo-item" data-name="${esc(typed)}"><span>➕ استخدم "${esc(typed)}" كـ Route جديد</span></div>`;
+          }
+          if (!html) html = '<div class="combo-empty">مفيش نتائج</div>';
+          list.innerHTML = html;
           list.style.display = "block";
         };
-        const linkExtra = (inp, an) => {
-          const bn = manualExtras[Number(inp.dataset.i)];
-          const bk = baseKey(bn), ak = baseKey(an);
-          if (!bk || !ak) return;
-          aiAliases[bk] = ak;
-          persistAliases();
-          reconcile({ parse: false, openTab: false });
-          showNote(`تم ربط "${bn}" بـ "${an}".`);
+        const applyChoice = (inp, name) => {
+          const n = manualExtras[Number(inp.dataset.i)];
+          if (inp.dataset.kind === "route") {
+            const key = normalizeSeller(n);
+            if (!key) return;
+            routeOverrides[key] = name;
+            persistRoutes();
+            reconcile({ parse: false, openTab: false });
+            showNote(`تم تعيين الـ Route "${name}" للاسم "${n}".`);
+          } else {
+            const bk = baseKey(n), ak = baseKey(name);
+            if (!bk || !ak) return;
+            aiAliases[bk] = ak;
+            persistAliases();
+            reconcile({ parse: false, openTab: false });
+            showNote(`تم ربط "${n}" بالسيلر "${name}".`);
+          }
         };
-        comboBox.addEventListener("focusin", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp); });
-        comboBox.addEventListener("input", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp); });
+        comboBox.addEventListener("focusin", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) { inp.select?.(); showCombo(inp, true); } });
+        comboBox.addEventListener("click", (e) => { const inp = e.target.closest("input[data-i]"); if (inp && inp.parentElement.querySelector(".combo-list").style.display !== "block") showCombo(inp, true); });
+        comboBox.addEventListener("input", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp, false); });
         comboBox.addEventListener("keydown", (e) => {
           const inp = e.target.closest("input[data-i]");
           if (!inp) return;
@@ -1477,7 +1518,7 @@
           if (e.key === "Enter") {
             e.preventDefault();
             const first = inp.parentElement.querySelector(".combo-item");
-            if (first) linkExtra(inp, first.dataset.name);
+            if (first) applyChoice(inp, first.dataset.name);
           }
         });
         comboBox.addEventListener("mousedown", (e) => {
@@ -1485,15 +1526,23 @@
           if (!item) return;
           e.preventDefault();
           const inp = item.closest(".combo").querySelector("input[data-i]");
-          linkExtra(inp, item.dataset.name);
+          applyChoice(inp, item.dataset.name);
         });
         document.addEventListener("mousedown", (e) => { if (!e.target.closest(".combo")) closeCombos(); });
-        $("manualLinkBox").addEventListener("click", (e) => {
-          const a = e.target.closest("a[data-del]");
-          if (!a) return;
-          e.preventDefault();
-          const key = Object.keys(aiAliases)[Number(a.dataset.del)];
-          if (key) { delete aiAliases[key]; persistAliases(); reconcile({ parse: false, openTab: false }); }
+        comboBox.addEventListener("click", (e) => {
+          const del = e.target.closest("a[data-del]");
+          if (del) {
+            e.preventDefault();
+            const key = Object.keys(aiAliases)[Number(del.dataset.del)];
+            if (key) { delete aiAliases[key]; persistAliases(); reconcile({ parse: false, openTab: false }); }
+            return;
+          }
+          const clr = e.target.closest("a[data-clr]");
+          if (clr) {
+            e.preventDefault();
+            const key = normalizeSeller(manualExtras[Number(clr.dataset.clr)]);
+            if (key) { delete routeOverrides[key]; persistRoutes(); reconcile({ parse: false, openTab: false }); }
+          }
         });
       }
 
