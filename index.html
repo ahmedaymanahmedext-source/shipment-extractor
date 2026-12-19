@@ -365,6 +365,12 @@
         <div id="dash2TextView" class="output-box"></div>
         <textarea id="dash2CopySource" readonly aria-label="Full table 2 text for manual copy" style="display:none;width:100%;min-height:180px;margin-top:10px;direction:ltr;text-align:left;font-family:monospace;font-size:12px;white-space:pre;"></textarea>
       </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>ربط الأسماء يدوي (عربي ↔ إنجليزي)</h2>
+        </div>
+        <div id="manualLinkBox"></div>
+      </div>
     </div>
 
     <div id="errorBox" class="error"></div>
@@ -1145,6 +1151,7 @@
         const shouldParse = options.parse !== false;
         const shouldOpenTab = options.openTab !== false;
         if (shouldParse) parseActual();
+        localFuzzyLink();
         const dateVal = reportDate?.value || "";
         const map = new Map();
         actualRows.forEach((r) => {
@@ -1232,9 +1239,14 @@
         if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
         if ($("dash1CopySource")) $("dash1CopySource").value = dash1ToTsv();
         if ($("dash2CopySource")) $("dash2CopySource").value = dash2ToTsv();
+        renderManualLinks();
       }
 
-      // ===== AI seller linking (FM names <-> actual/sheet names) =====
+      // ===== Seller linking: local fuzzy -> AI (index based) -> manual =====
+      function persistAliases() {
+        try { localStorage.setItem(AI_ALIAS_KEY, JSON.stringify(aiAliases)); } catch {}
+      }
+
       function findUnmatchedNames() {
         const actKeys = new Set(actualRows.map((r) => normalizeSeller(r.sellerName)).filter(Boolean));
         const fmKeys = new Set(fmRows.map((r) => normalizeSeller(r.sellerName)).filter(Boolean));
@@ -1243,31 +1255,81 @@
         return { fm, act };
       }
 
-      async function aiLinkSellers(unmatched) {
-        const known = Object.values(SELLER_ALIASES).map((a) => a.join(" / "));
+      // Arabic -> rough Latin consonant skeleton so "كيتشن" ~ "Kitchen", "اجياد" ~ "Agyad"
+      const AR2LAT = {"ا":"a","ب":"b","ت":"t","ث":"s","ج":"g","ح":"h","خ":"k","د":"d","ذ":"z","ر":"r","ز":"z","س":"s","ش":"sh","ص":"s","ض":"d","ط":"t","ظ":"z","ع":"a","غ":"g","ف":"f","ق":"k","ك":"k","ل":"l","م":"m","ن":"n","ه":"h","و":"w","ي":"y","ء":"","ؤ":"w","ئ":"y","ة":"h","ى":"y","ڤ":"f","پ":"b","چ":"sh","گ":"g"};
+      function skeleton(name) {
+        let t = cleanName(name).replace(/[\u0600-\u06FF]/g, (c) => AR2LAT[c] ?? "");
+        t = t.replace(/tch|ch/g, "sh").replace(/ph|v/g, "f").replace(/[ckq]/g, "k").replace(/z/g, "s").replace(/g/g, "j").replace(/p/g, "b")
+             .replace(/x/g, "ks").replace(/[aeiouyw\s]/g, "").replace(/(.)\1+/g, "$1");
+        return t;
+      }
+      function lev(a, b) {
+        const m = a.length, n = b.length;
+        if (!m) return n;
+        if (!n) return m;
+        let prev = Array.from({ length: n + 1 }, (_, i) => i);
+        for (let i = 1; i <= m; i++) {
+          const cur = [i];
+          for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+          prev = cur;
+        }
+        return prev[n];
+      }
+      const sim = (a, b) => { const L = Math.max(a.length, b.length); return L ? 1 - lev(a, b) / L : 0; };
+
+      function localFuzzyLink() {
+        const u = findUnmatchedNames();
+        if (!u.fm.length || !u.act.length) return 0;
+        const cand = [];
+        u.act.forEach((bn) => {
+          const sb = skeleton(bn);
+          if (sb.length < 3) return;
+          u.fm.forEach((an) => {
+            const sa = skeleton(an);
+            if (sa.length < 3) return;
+            let sc = sim(sa, sb);
+            if ((sa.includes(sb) || sb.includes(sa)) && Math.min(sa.length, sb.length) >= 4) sc = Math.max(sc, 0.85);
+            if (sc >= 0.78) cand.push({ an, bn, sc });
+          });
+        });
+        cand.sort((x, y) => y.sc - x.sc);
+        const usedA = new Set(), usedB = new Set();
+        let n = 0;
+        cand.forEach(({ an, bn }) => {
+          if (usedA.has(an) || usedB.has(bn)) return;
+          usedA.add(an); usedB.add(bn);
+          const bk = baseKey(bn), ak = baseKey(an);
+          if (bk && ak && bk !== ak) { aiAliases[bk] = ak; n++; }
+        });
+        if (n) persistAliases();
+        return n;
+      }
+
+      async function aiLinkSellers(u) {
+        const known = Object.values(SELLER_ALIASES).map((x) => x.join(" / "));
+        const A = u.fm.map((n, i) => `${i}: ${n}`).join("\n");
+        const B = u.act.map((n, i) => `${i}: ${n}`).join("\n");
         const prompt =
-          "You match merchant/seller names for an Egyptian logistics company. " +
-          "List A = seller names from the FM images (Arabic or English). " +
-          "List B = seller names from the actual received data / courier messages / sheet (Arabic or English). " +
-          "The same business may be written differently: Arabic vs English, transliteration, spelling, spacing, abbreviations. " +
-          "For EVERY name in B, find the name in A that is the same business. Match only when confident. " +
-          "Known brand spellings (each line = same business): " + JSON.stringify(known) + ". " +
-          "List A: " + JSON.stringify(unmatched.fm) + ". List B: " + JSON.stringify(unmatched.act) + ". " +
-          'Return ONLY a JSON array of matched pairs, copying names exactly as given: [{"b":"<name from B>","a":"<name from A>"}]. Return [] if none.';
+          "You match merchant/seller names for an Egyptian e-commerce logistics company.\n" +
+          "List A = seller names from FM images (usually Arabic).\nList B = seller names from the actual received data / courier messages / sheet (usually English or Arabic).\n" +
+          "The same business is often written differently: Arabic vs English, transliteration (e.g. 'كيتشن هوم' = 'Kitchen Home', 'اجياد' = 'Agyad'), spelling, spacing, brand vs branch.\n" +
+          "For EVERY item in B, find the item in A that is the same business. Be generous with transliterations and translations, but do not match unrelated businesses.\n" +
+          "Known brand spellings (same business per line): " + JSON.stringify(known) + "\n\n" +
+          "List A:\n" + A + "\n\nList B:\n" + B + "\n\n" +
+          'Return ONLY a JSON array using the numbers: [{"b":<number from B>,"a":<number from A>}]. Return [] if none.';
         const parsed = await callGemini([{ text: prompt }]);
         const pairs = Array.isArray(parsed) ? parsed : [];
         let added = 0;
         pairs.forEach((p) => {
-          const a = String(p?.a ?? "").trim();
-          const b = String(p?.b ?? "").trim();
-          if (!unmatched.fm.includes(a) || !unmatched.act.includes(b)) return;
-          const bk = baseKey(b);
-          const ak = baseKey(a);
+          const an = u.fm[Number(p?.a)];
+          const bn = u.act[Number(p?.b)];
+          if (an == null || bn == null) return;
+          const bk = baseKey(bn), ak = baseKey(an);
           if (!bk || !ak || bk === ak) return;
           aiAliases[bk] = ak;
           added++;
         });
-        try { localStorage.setItem(AI_ALIAS_KEY, JSON.stringify(aiAliases)); } catch {}
+        persistAliases();
         return added;
       }
 
@@ -1275,23 +1337,81 @@
       async function smartReconcile() {
         if (smartBusy) return;
         reconcile();
-        if (!getApiKey()) return;
-        const u = findUnmatchedNames();
+        let u = findUnmatchedNames();
         if (!u.fm.length || !u.act.length) return;
+        if (!getApiKey()) {
+          showNote("فيه أسماء مش مربوطة. ثبّت مفتاح Gemini للربط التلقائي، أو اربطها يدوي من الجزء اللي تحت.");
+          return;
+        }
         smartBusy = true;
         setPill("dash1Status", "working", "AI matching");
         try {
           const n = await aiLinkSellers(u);
           reconcile({ parse: false, openTab: false });
-          showNote(n
-            ? `الـ AI ربط ${n} اسم ببعض وتم تحديث الجدولين.`
-            : "الـ AI ماقدرش يلاقي أسماء إضافية مطابقة؛ الباقي فعلاً Extra.");
+          const left = findUnmatchedNames();
+          showNote(
+            `الـ AI ربط ${n} اسم.` +
+            (left.act.length ? `\nلسه مش مربوط (${left.act.length}): ${left.act.join(" ، ")}\nاربطهم يدوي من "ربط الأسماء يدوي" تحت.` : "\nكل الأسماء اتربطت.")
+          );
         } catch (e) {
           reconcile({ parse: false, openTab: false });
-          showError("فشل الربط بالـ AI: " + (e?.message || e));
+          showError("فشل الربط بالـ AI: " + (e?.message || e) + "\nتقدر تربط الأسماء يدوي من الجزء اللي تحت.");
         } finally {
           smartBusy = false;
         }
+      }
+
+      // ===== Manual linking panel =====
+      let manualExtras = [];
+      function renderManualLinks() {
+        const box = $("manualLinkBox");
+        if (!box) return;
+        manualExtras = [...new Set(dash1Rows.filter((r) => !r.fmCount).map((r) => r.seller))];
+        const fmNames = [...new Set(fmRows.map((r) => r.sellerName).filter(Boolean))];
+        const missing = new Set(dash2Rows.map((r) => r.seller));
+        const ordered = [...fmNames.filter((n) => missing.has(n)), ...fmNames.filter((n) => !missing.has(n))];
+        let html = "";
+        if (manualExtras.length) {
+          html += '<p class="muted">أسماء وصلت فعلياً ومش مربوطة بسيلر في FM. اختار السيلر المقابل ليها:</p>';
+          manualExtras.forEach((n, i) => {
+            html += `<div class="row" style="margin-bottom:6px;"><strong style="min-width:170px;">${esc(n)}</strong><span class="muted">←</span>` +
+              `<select data-i="${i}" style="padding:7px;border-radius:8px;border:1px solid var(--border);min-width:220px;"><option value="">— اختار —</option>` +
+              ordered.map((o, k) => `<option value="${k}">${esc(o)}${missing.has(o) ? " (لم يُستلم)" : ""}</option>`).join("") +
+              "</select></div>";
+          });
+        } else {
+          html += '<p class="muted">لا توجد أسماء غير مربوطة.</p>';
+        }
+        const learned = Object.entries(aiAliases);
+        if (learned.length) {
+          html += '<p class="muted" style="margin-top:12px;">الروابط المحفوظة (اضغط × لحذف رابط غلط):</p><div class="row">' +
+            learned.map(([k, v], i) => `<span class="badge">${esc(k)} ← ${esc(v)} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div>";
+        }
+        box._ordered = ordered;
+        box.innerHTML = html;
+      }
+
+      if ($("manualLinkBox")) {
+        $("manualLinkBox").addEventListener("change", (e) => {
+          const sel = e.target.closest("select[data-i]");
+          if (!sel || sel.value === "") return;
+          const box = $("manualLinkBox");
+          const bn = manualExtras[Number(sel.dataset.i)];
+          const an = (box._ordered || [])[Number(sel.value)];
+          const bk = baseKey(bn), ak = baseKey(an);
+          if (!bk || !ak) return;
+          aiAliases[bk] = ak;
+          persistAliases();
+          reconcile({ parse: false, openTab: false });
+          showNote(`تم ربط "${bn}" بـ "${an}".`);
+        });
+        $("manualLinkBox").addEventListener("click", (e) => {
+          const a = e.target.closest("a[data-del]");
+          if (!a) return;
+          e.preventDefault();
+          const key = Object.keys(aiAliases)[Number(a.dataset.del)];
+          if (key) { delete aiAliases[key]; persistAliases(); reconcile({ parse: false, openTab: false }); }
+        });
       }
 
       if ($("runReconcileBtn")) $("runReconcileBtn").onclick = () => smartReconcile();
