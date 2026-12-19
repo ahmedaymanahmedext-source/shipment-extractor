@@ -313,7 +313,7 @@
             </table>
           </div>
           <div class="row">
-            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. مطابقة وتحديث الناتج</button>
+            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. مطابقة ذكية وتحديث الناتج</button>
           </div>
         </div>
       </div>
@@ -331,7 +331,7 @@
           <div class="kpi"><div class="val" id="kpi1Extra">0</div><div class="lbl">إضافي من المندوب</div></div>
         </div>
         <div class="row" style="margin-top:0;margin-bottom:10px;">
-          <button type="button" class="btn btn-primary" id="reconcileBtn">مطابقة</button>
+          <button type="button" class="btn btn-primary" id="reconcileBtn">مطابقة (AI)</button>
           <button type="button" class="btn btn-secondary" id="copyDash1Btn">نسخ جدول 1</button>
           <button type="button" class="btn btn-secondary" id="downloadCsv1Btn">تحميل CSV 1</button>
           <button type="button" class="btn btn-secondary" id="toggleDash1TextBtn">عرض TSV 1</button>
@@ -574,6 +574,8 @@
       if ($("clearSavedDataBtn")) {
         $("clearSavedDataBtn").onclick = () => {
           localStorage.removeItem(STATE_KEY);
+          localStorage.removeItem("shipment_extractor_ai_aliases_v1");
+          aiAliases = {};
           fmFiles = [];
           fmRowsByFile = [];
           fmRows = [];
@@ -949,23 +951,34 @@
         "R&D": ["R&D", "R and D", "R D", "RD", "آر أند دي", "ار اند دي", "ار دي"]
       };
 
-      function normalizeSeller(name) {
-        const clean = (value) => String(value ?? "")
-          .normalize("NFKC")
-          .toLowerCase()
-          .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-          .replace(/[أإآ]/g, "ا")
-          .replace(/ى/g, "ي")
-          .replace(/ة/g, "ه")
-          .replace(/[^\p{L}\p{N}\s]/gu, " ")
-          .replace(/\s+/g, " ")
-          .trim();
-        const key = clean(name);
+      // AI-learned aliases: cleaned name -> cleaned canonical name (persisted)
+      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v1";
+      let aiAliases = {};
+      try { aiAliases = JSON.parse(localStorage.getItem(AI_ALIAS_KEY) || "{}") || {}; } catch { aiAliases = {}; }
+
+      const cleanName = (value) => String(value ?? "")
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ى/g, "ي")
+        .replace(/ة/g, "ه")
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      function baseKey(name) {
+        const key = cleanName(name);
         if (!key) return "";
         for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
-          if (aliases.some((alias) => clean(alias) === key)) return clean(canonical);
+          if (aliases.some((alias) => cleanName(alias) === key)) return cleanName(canonical);
         }
         return key;
+      }
+
+      function normalizeSeller(name) {
+        const base = baseKey(name);
+        return aiAliases[base] || base;
       }
 
       const actualExceptionPatterns = [
@@ -1221,8 +1234,68 @@
         if ($("dash2CopySource")) $("dash2CopySource").value = dash2ToTsv();
       }
 
-      if ($("runReconcileBtn")) $("runReconcileBtn").onclick = () => reconcile();
-      if ($("reconcileBtn")) $("reconcileBtn").onclick = () => reconcile();
+      // ===== AI seller linking (FM names <-> actual/sheet names) =====
+      function findUnmatchedNames() {
+        const actKeys = new Set(actualRows.map((r) => normalizeSeller(r.sellerName)).filter(Boolean));
+        const fmKeys = new Set(fmRows.map((r) => normalizeSeller(r.sellerName)).filter(Boolean));
+        const fm = [...new Set(fmRows.filter((r) => r.sellerName && !actKeys.has(normalizeSeller(r.sellerName))).map((r) => r.sellerName))];
+        const act = [...new Set(actualRows.filter((r) => r.sellerName && !fmKeys.has(normalizeSeller(r.sellerName))).map((r) => r.sellerName))];
+        return { fm, act };
+      }
+
+      async function aiLinkSellers(unmatched) {
+        const known = Object.values(SELLER_ALIASES).map((a) => a.join(" / "));
+        const prompt =
+          "You match merchant/seller names for an Egyptian logistics company. " +
+          "List A = seller names from the FM images (Arabic or English). " +
+          "List B = seller names from the actual received data / courier messages / sheet (Arabic or English). " +
+          "The same business may be written differently: Arabic vs English, transliteration, spelling, spacing, abbreviations. " +
+          "For EVERY name in B, find the name in A that is the same business. Match only when confident. " +
+          "Known brand spellings (each line = same business): " + JSON.stringify(known) + ". " +
+          "List A: " + JSON.stringify(unmatched.fm) + ". List B: " + JSON.stringify(unmatched.act) + ". " +
+          'Return ONLY a JSON array of matched pairs, copying names exactly as given: [{"b":"<name from B>","a":"<name from A>"}]. Return [] if none.';
+        const parsed = await callGemini([{ text: prompt }]);
+        const pairs = Array.isArray(parsed) ? parsed : [];
+        let added = 0;
+        pairs.forEach((p) => {
+          const a = String(p?.a ?? "").trim();
+          const b = String(p?.b ?? "").trim();
+          if (!unmatched.fm.includes(a) || !unmatched.act.includes(b)) return;
+          const bk = baseKey(b);
+          const ak = baseKey(a);
+          if (!bk || !ak || bk === ak) return;
+          aiAliases[bk] = ak;
+          added++;
+        });
+        try { localStorage.setItem(AI_ALIAS_KEY, JSON.stringify(aiAliases)); } catch {}
+        return added;
+      }
+
+      let smartBusy = false;
+      async function smartReconcile() {
+        if (smartBusy) return;
+        reconcile();
+        if (!getApiKey()) return;
+        const u = findUnmatchedNames();
+        if (!u.fm.length || !u.act.length) return;
+        smartBusy = true;
+        setPill("dash1Status", "working", "AI matching");
+        try {
+          const n = await aiLinkSellers(u);
+          reconcile({ parse: false, openTab: false });
+          showNote(n
+            ? `الـ AI ربط ${n} اسم ببعض وتم تحديث الجدولين.`
+            : "الـ AI ماقدرش يلاقي أسماء إضافية مطابقة؛ الباقي فعلاً Extra.");
+        } catch (e) {
+          reconcile({ parse: false, openTab: false });
+          showError("فشل الربط بالـ AI: " + (e?.message || e));
+        } finally {
+          smartBusy = false;
+        }
+      }
+
+      if ($("runReconcileBtn")) $("runReconcileBtn").onclick = () => smartReconcile();
+      if ($("reconcileBtn")) $("reconcileBtn").onclick = () => smartReconcile();
 
       // ===== Robust copy =====
       function legacyCopyNow(text) {
