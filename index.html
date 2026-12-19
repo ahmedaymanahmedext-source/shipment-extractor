@@ -187,7 +187,7 @@
   <div class="container">
     <div class="header">
       <h1>مستخرج ومطابق بيانات الشحنات</h1>
-      <span class="badge" id="engineBadge">Model: gemini-3.5-flash-lite • Turbo Batch</span>
+      <span class="badge">Model: gemini-3.5-flash-lite • Turbo Batch</span>
     </div>
 
     <div class="card" style="padding:12px 16px;">
@@ -350,7 +350,6 @@
           </table>
         </div>
         <div id="dash1TextView" class="output-box"></div>
-        <textarea id="dash1CopySource" readonly aria-label="Full table 1 text for manual copy" style="display:none;width:100%;min-height:220px;margin-top:10px;direction:ltr;text-align:left;font-family:monospace;font-size:12px;white-space:pre;"></textarea>
       </div>
 
       <div class="card">
@@ -370,11 +369,10 @@
           </table>
         </div>
         <div id="dash2TextView" class="output-box"></div>
-        <textarea id="dash2CopySource" readonly aria-label="Full table 2 text for manual copy" style="display:none;width:100%;min-height:180px;margin-top:10px;direction:ltr;text-align:left;font-family:monospace;font-size:12px;white-space:pre;"></textarea>
       </div>
       <div class="card">
         <div class="card-head">
-          <h2>تحديد Route لكلمة Extra (وربط الأسماء)</h2>
+          <h2>تحديد Route لكلمة Extra</h2>
         </div>
         <div id="manualLinkBox"></div>
       </div>
@@ -1277,8 +1275,6 @@
         setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
         if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
         if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
-        if ($("dash1CopySource")) $("dash1CopySource").value = dash1ToTsv();
-        if ($("dash2CopySource")) $("dash2CopySource").value = dash2ToTsv();
         renderManualLinks();
       }
 
@@ -1407,32 +1403,29 @@
         }
       }
 
-      // ===== Manual panel: choose a Route for "Extra" rows (+ optional seller link) =====
+      // ===== Panel: choose a Route for "Extra" rows =====
       let manualExtras = [];
       function renderManualLinks() {
         const box = $("manualLinkBox");
         if (!box) return;
         manualExtras = [...new Set(dash1Rows.filter((r) => !r.fmCount).map((r) => r.seller))];
-        const fmNames = [...new Set(fmRows.map((r) => r.sellerName).filter(Boolean))];
-        const missing = new Set(dash2Rows.map((r) => r.seller));
-        const ordered = [...fmNames.filter((n) => missing.has(n)), ...fmNames.filter((n) => !missing.has(n))];
 
         // all available routes (from FM + any custom one already chosen), most used first
         const routeCount = {};
         fmRows.forEach((r) => { const rt = normalizeRoute(r.route); if (rt) routeCount[rt] = (routeCount[rt] || 0) + 1; });
         Object.values(routeOverrides).forEach((rt) => { if (rt && !(rt in routeCount)) routeCount[rt] = 0; });
-        const routes = Object.keys(routeCount).sort((x, y) => routeCount[y] - routeCount[x]);
+        box._routeCount = routeCount;
+        box._routeList = Object.keys(routeCount).sort((x, y) => routeCount[y] - routeCount[x]);
 
         let html = "";
         if (manualExtras.length) {
-          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route = Extra). اختار ليها الـ Route (متاح ${routes.length} Route). تقدر كمان تربط الاسم بسيلر موجود في FM:</p>`;
+          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route = Extra). اختار ليها الـ Route (متاح ${box._routeList.length} Route):</p>`;
           manualExtras.forEach((n, i) => {
             const cur = routeOverrides[normalizeSeller(n)] || "";
             html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;">${esc(n)}</strong><span class="muted">Route ←</span>` +
-              `<div class="combo"><input type="text" data-kind="route" data-i="${i}" value="${esc(cur)}" placeholder="اختار الـ Route (Extra)..." autocomplete="off" /><div class="combo-list"></div></div>` +
-              (cur ? `<a href="#" data-clr="${i}" style="color:#991b1b;text-decoration:none;" title="رجّعه Extra">×</a>` : "") +
-              `<span class="muted" style="margin-right:12px;">أو ربط بسيلر ←</span>` +
-              `<div class="combo"><input type="text" data-kind="seller" data-i="${i}" placeholder="سيلر FM (اختياري)..." autocomplete="off" /><div class="combo-list"></div></div></div>`;
+              `<div class="combo"><input type="text" data-i="${i}" value="${esc(cur)}" placeholder="اختار الـ Route..." autocomplete="off" /><div class="combo-list"></div></div>` +
+              (cur ? `<a href="#" data-clr="${i}" style="color:#991b1b;text-decoration:none;font-weight:700;" title="رجّعه Extra">×</a>` : "") +
+              "</div>";
           });
         } else {
           html += '<p class="muted">لا توجد أسماء Extra.</p>';
@@ -1442,74 +1435,43 @@
           html += '<p class="muted" style="margin-top:12px;">روابط الأسماء المحفوظة (اضغط × لحذف رابط غلط):</p><div class="row">' +
             learned.map(([k, v], i) => `<span class="badge">${esc(k)} ← ${esc(v)} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div>";
         }
-        const routesBySeller = {};
-        fmRows.forEach((r) => {
-          if (!r.sellerName) return;
-          (routesBySeller[r.sellerName] = routesBySeller[r.sellerName] || new Set()).add(r.route || "");
-        });
-        box._routes = Object.fromEntries(Object.entries(routesBySeller).map(([k, v]) => [k, [...v].filter(Boolean).join(" ، ")]));
-        box._ordered = ordered;
-        box._routeList = routes;
-        box._routeCount = routeCount;
         box.innerHTML = html;
       }
 
       if ($("manualLinkBox")) {
         const comboBox = $("manualLinkBox");
-        const filterOpts = (q, kind) => {
+        const refresh = () => reconcile({ parse: false, openTab: false });
+        const filterRoutes = (q) => {
+          const all = comboBox._routeList || [];
           const t = q.trim().toLowerCase();
-          if (kind === "route") {
-            const all = comboBox._routeList || [];
-            if (!t) return all;
-            const ct = cleanName(q);
-            return all.filter((o) => o.toLowerCase().includes(t) || (ct && cleanName(o).includes(ct)));
-          }
-          const opts = comboBox._ordered || [];
-          if (!t) return opts;
-          const ct = cleanName(q), sq = skeleton(q);
-          return opts.filter((o) => o.toLowerCase().includes(t) || String((comboBox._routes || {})[o] || "").toLowerCase().includes(t) ||
-            (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq)) ||
-            (sq.length >= 1 && wordSks(o).some((w) => w === sq || (sq.length >= 2 && w.startsWith(sq)))));
+          if (!t) return all;
+          const ct = cleanName(q);
+          return all.filter((o) => o.toLowerCase().includes(t) || (ct && cleanName(o).includes(ct)));
         };
         const closeCombos = () => comboBox.querySelectorAll(".combo-list").forEach((l) => (l.style.display = "none"));
         const showCombo = (inp, showAll) => {
-          const kind = inp.dataset.kind;
           const list = inp.parentElement.querySelector(".combo-list");
-          const missing = new Set(dash2Rows.map((r) => r.seller));
-          const found = filterOpts(showAll ? "" : inp.value, kind).slice(0, 80);
+          const found = filterRoutes(showAll ? "" : inp.value).slice(0, 80);
           closeCombos();
-          const item = (o) => kind === "route"
-            ? `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${(comboBox._routeCount || {})[o] || 0} سيلر</small></div>`
-            : `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${esc((comboBox._routes || {})[o] || "")}${missing.has(o) ? " • لم يُستلم" : ""}</small></div>`;
-          let html = found.map(item).join("");
+          let html = found.map((o) =>
+            `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${(comboBox._routeCount || {})[o] || 0} سيلر</small></div>`).join("");
           const typed = inp.value.trim();
-          if (kind === "route" && !showAll && typed && !found.some((o) => o.toLowerCase() === typed.toLowerCase())) {
+          if (!showAll && typed && !found.some((o) => o.toLowerCase() === typed.toLowerCase())) {
             html += `<div class="combo-item" data-name="${esc(typed)}"><span>➕ استخدم "${esc(typed)}" كـ Route جديد</span></div>`;
           }
-          if (!html) html = '<div class="combo-empty">مفيش نتائج</div>';
-          list.innerHTML = html;
+          list.innerHTML = html || '<div class="combo-empty">مفيش نتائج</div>';
           list.style.display = "block";
         };
-        const applyChoice = (inp, name) => {
-          const n = manualExtras[Number(inp.dataset.i)];
-          if (inp.dataset.kind === "route") {
-            const key = normalizeSeller(n);
-            if (!key) return;
-            routeOverrides[key] = name;
-            persistRoutes();
-            reconcile({ parse: false, openTab: false });
-            showNote(`تم تعيين الـ Route "${name}" للاسم "${n}".`);
-          } else {
-            const bk = baseKey(n), ak = baseKey(name);
-            if (!bk || !ak) return;
-            aiAliases[bk] = ak;
-            persistAliases();
-            reconcile({ parse: false, openTab: false });
-            showNote(`تم ربط "${n}" بالسيلر "${name}".`);
-          }
+        const applyRoute = (inp, route) => {
+          const name = manualExtras[Number(inp.dataset.i)];
+          const key = normalizeSeller(name);
+          if (!key) return;
+          routeOverrides[key] = route;
+          persistRoutes();
+          refresh();
+          showNote(`تم تعيين الـ Route "${route}" للاسم "${name}".`);
         };
         comboBox.addEventListener("focusin", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) { inp.select?.(); showCombo(inp, true); } });
-        comboBox.addEventListener("click", (e) => { const inp = e.target.closest("input[data-i]"); if (inp && inp.parentElement.querySelector(".combo-list").style.display !== "block") showCombo(inp, true); });
         comboBox.addEventListener("input", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp, false); });
         comboBox.addEventListener("keydown", (e) => {
           const inp = e.target.closest("input[data-i]");
@@ -1518,30 +1480,27 @@
           if (e.key === "Enter") {
             e.preventDefault();
             const first = inp.parentElement.querySelector(".combo-item");
-            if (first) applyChoice(inp, first.dataset.name);
+            if (first) applyRoute(inp, first.dataset.name);
           }
         });
         comboBox.addEventListener("mousedown", (e) => {
           const item = e.target.closest(".combo-item");
           if (!item) return;
           e.preventDefault();
-          const inp = item.closest(".combo").querySelector("input[data-i]");
-          applyChoice(inp, item.dataset.name);
+          applyRoute(item.closest(".combo").querySelector("input[data-i]"), item.dataset.name);
         });
         document.addEventListener("mousedown", (e) => { if (!e.target.closest(".combo")) closeCombos(); });
         comboBox.addEventListener("click", (e) => {
-          const del = e.target.closest("a[data-del]");
-          if (del) {
-            e.preventDefault();
-            const key = Object.keys(aiAliases)[Number(del.dataset.del)];
-            if (key) { delete aiAliases[key]; persistAliases(); reconcile({ parse: false, openTab: false }); }
-            return;
-          }
           const clr = e.target.closest("a[data-clr]");
+          const del = e.target.closest("a[data-del]");
+          if (!clr && !del) return;
+          e.preventDefault();
           if (clr) {
-            e.preventDefault();
             const key = normalizeSeller(manualExtras[Number(clr.dataset.clr)]);
-            if (key) { delete routeOverrides[key]; persistRoutes(); reconcile({ parse: false, openTab: false }); }
+            if (key) { delete routeOverrides[key]; persistRoutes(); refresh(); }
+          } else {
+            const key = Object.keys(aiAliases)[Number(del.dataset.del)];
+            if (key) { delete aiAliases[key]; persistAliases(); refresh(); }
           }
         });
       }
@@ -1601,61 +1560,39 @@
         return false;
       }
 
-      function selectManualCopy(areaId, text) {
-        const area = $(areaId);
-        if (!area) return;
-        area.value = text;
-        area.style.display = "block";
-        area.focus();
-        area.select();
-        area.setSelectionRange(0, area.value.length);
-        area.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      // Fallback when the browser blocks auto-copy: show the full text, selected, ready for Ctrl+C
+      function selectViewText(viewId) {
+        const el = $(viewId);
+        if (!el) return;
+        el.style.display = "block";
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        el.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       }
 
-      function bindCopy(btnId, getText, getCount, areaId, textViewId, label) {
+      function bindCopy(btnId, getText, getCount, viewId, label) {
         const btn = $(btnId);
         if (!btn) return;
         btn.onclick = async () => {
-          const text = getText(); // always built from the full array, not from the DOM
+          const text = getText(); // built from the full array, not from the visible table
           const count = getCount();
           if (!count) return showError("مفيش بيانات للنسخ. اضغط مطابقة الأول.");
-
-          if ($(textViewId)) $(textViewId).textContent = text;
-          if ($(areaId)) $(areaId).value = text;
-
-          const copied = await copyTextRobust(text);
-          if (copied) {
-            if ($(areaId)) $(areaId).style.display = "none";
+          if ($(viewId)) $(viewId).textContent = text;
+          if (await copyTextRobust(text)) {
             showNote(`تم نسخ ${label} كاملًا: ${count} صف.`);
           } else {
-            selectManualCopy(areaId, text);
-            showNote(`المتصفح منع النسخ التلقائي. النص كامل (${count} صف) ظاهر ومحدّد تحت الجدول، اضغط Ctrl + C.`);
+            selectViewText(viewId);
+            showNote(`المتصفح منع النسخ التلقائي. النص كامل (${count} صف) ظاهر ومحدّد، اضغط Ctrl + C.`);
           }
         };
       }
 
-      bindCopy("copyDash1Btn", dash1ToTsv, () => dash1Rows.length, "dash1CopySource", "dash1TextView", "جدول 1");
-      bindCopy("copyDash2Btn", dash2ToTsv, () => dash2Rows.length, "dash2CopySource", "dash2TextView", "جدول 2");
-
-      if ($("fmCopyBtn")) {
-        $("fmCopyBtn").onclick = async () => {
-          if (!fmRows.length) return showError("مفيش بيانات FM للنسخ.");
-          const ok = await copyTextRobust(fmToTsv());
-          if (ok) showNote(`تم نسخ ${fmRows.length} صف.`);
-          else {
-            const el = $("fmTextView");
-            if (el) {
-              el.style.display = "block";
-              const range = document.createRange();
-              range.selectNodeContents(el);
-              const sel = window.getSelection();
-              sel.removeAllRanges();
-              sel.addRange(range);
-            }
-            showNote("المتصفح منع النسخ التلقائي. النص ظاهر ومحدّد، اضغط Ctrl + C.");
-          }
-        };
-      }
+      bindCopy("copyDash1Btn", dash1ToTsv, () => dash1Rows.length, "dash1TextView", "جدول 1");
+      bindCopy("copyDash2Btn", dash2ToTsv, () => dash2Rows.length, "dash2TextView", "جدول 2");
+      bindCopy("fmCopyBtn", fmToTsv, () => fmRows.length, "fmTextView", "جدول FM");
 
       if ($("toggleDash1TextBtn")) {
         $("toggleDash1TextBtn").onclick = () => {
