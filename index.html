@@ -1413,7 +1413,7 @@
           html += `<p class="muted">أسماء وصلت فعلياً ومش مربوطة بسيلر في FM. اختار السيلر المقابل ليها (متاح ${ordered.length} سيلر من FM):</p>`;
           manualExtras.forEach((n, i) => {
             html += `<div class="row" style="margin-bottom:6px;"><strong style="min-width:170px;">${esc(n)}</strong><span class="muted">←</span>` +
-              `<div class="combo"><input type="text" data-i="${i}" placeholder="اكتب للبحث في سيلرز FM..." autocomplete="off" /><div class="combo-list"></div></div></div>`;
+              `<div class="combo"><input type="text" data-i="${i}" placeholder="ابحث باسم السيلر أو الـ Route (مثلاً VPU Nozha)..." autocomplete="off" /><div class="combo-list"></div></div></div>`;
           });
         } else {
           html += '<p class="muted">لا توجد أسماء غير مربوطة.</p>';
@@ -1423,6 +1423,12 @@
           html += '<p class="muted" style="margin-top:12px;">الروابط المحفوظة (اضغط × لحذف رابط غلط):</p><div class="row">' +
             learned.map(([k, v], i) => `<span class="badge">${esc(k)} ← ${esc(v)} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div>";
         }
+        const routesBySeller = {};
+        fmRows.forEach((r) => {
+          if (!r.sellerName) return;
+          (routesBySeller[r.sellerName] = routesBySeller[r.sellerName] || new Set()).add(r.route || "");
+        });
+        box._routes = Object.fromEntries(Object.entries(routesBySeller).map(([k, v]) => [k, [...v].filter(Boolean).join(" ، ")]));
         box._ordered = ordered;
         box.innerHTML = html;
       }
@@ -1435,7 +1441,7 @@
           const sq = skeleton(q);
           const list = !t ? opts : opts.filter((o) => {
             const lo = o.toLowerCase();
-            return lo.includes(t) || (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq)) ||
+            return lo.includes(t) || String((comboBox._routes || {})[o] || "").toLowerCase().includes(t) || (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq)) ||
               (sq.length >= 1 && wordSks(o).some((w) => w === sq || (sq.length >= 2 && w.startsWith(sq))));
           });
           return list.slice(0, 60);
@@ -1447,7 +1453,7 @@
           const missing = new Set(dash2Rows.map((r) => r.seller));
           const found = comboMatches(inp.value, opts, missing);
           closeCombos();
-          const item = (o) => `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span>${missing.has(o) ? "<small>لم يُستلم</small>" : ""}</div>`;
+          const item = (o) => `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${esc((comboBox._routes || {})[o] || "")}${missing.has(o) ? " • لم يُستلم" : ""}</small></div>`;
           list.innerHTML = found.length
             ? found.map(item).join("")
             : `<div class="combo-empty">مفيش اسم مطابق لـ "${esc(inp.value)}" في FM (${opts.length} سيلر متاح). دي كل السيلرز المتاحة:</div>` + opts.map(item).join("");
