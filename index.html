@@ -322,7 +322,7 @@
     <div id="tab3" class="tab-panel">
       <div class="card">
         <div class="card-head">
-          <h2>داش بورد 1: المستلم فعلياً + الإضافي</h2>
+          <h2>داش بورد 1: Collected (المستلم فعلياً + الإضافي)</h2>
           <span id="dash1Status" class="pill waiting">Waiting</span>
         </div>
         <div class="mini-kpis">
@@ -338,8 +338,8 @@
         </div>
         <div class="pivot-shell">
           <table>
-            <thead><tr><th>Date</th><th>Seller</th><th>FM</th><th>Route</th><th>Actual</th><th>Variance</th></tr></thead>
-            <tbody id="dash1Body"><tr><td colspan="6" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
+            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>Actual Nu Shipments</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
+            <tbody id="dash1Body"><tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
           </table>
         </div>
         <div id="dash1TextView" class="output-box"></div>
@@ -348,7 +348,7 @@
 
       <div class="card">
         <div class="card-head">
-          <h2>داش بورد 2: اللي مجاش (Not Collected)</h2>
+          <h2>داش بورد 2: Not Collected (اللي مجاش)</h2>
           <span id="dash2Status" class="pill waiting">Waiting</span>
         </div>
         <div class="row" style="margin-top:0;margin-bottom:10px;">
@@ -358,8 +358,8 @@
         </div>
         <div class="pivot-shell">
           <table>
-            <thead><tr><th>Date</th><th>Seller</th><th>FM</th><th>Route</th><th>Actual</th><th>Variance</th><th>Note</th></tr></thead>
-            <tbody id="dash2Body"><tr><td colspan="7" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
+            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>Actual Nu Shipments</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
+            <tbody id="dash2Body"><tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
           </table>
         </div>
         <div id="dash2TextView" class="output-box"></div>
@@ -1157,12 +1157,25 @@
         };
       }
 
+      const EXC_REASON = { "مش جاهز": "Seller Not Ready", "إجازة": "Seller On Leave", "تأجيل": "Postponed" };
+      // yyyy-mm-dd -> M/D/YYYY (same as the Google Sheet)
+      function fmtDate(v) {
+        const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        return m ? `${Number(m[2])}/${Number(m[3])}/${m[1]}` : String(v || "");
+      }
+
       function reconcile(options = {}) {
         const shouldParse = options.parse !== false;
         const shouldOpenTab = options.openTab !== false;
         if (shouldParse) parseActual();
         localFuzzyLink();
-        const dateVal = reportDate?.value || "";
+        const dateVal = fmtDate(reportDate?.value || "");
+        const reasonByKey = new Map();
+        actualExceptions.forEach((e) => {
+          const k = normalizeSeller(e.sellerName);
+          if (!k || e.status === "مرتجع" || reasonByKey.has(k)) return;
+          reasonByKey.set(k, EXC_REASON[e.status] || e.status);
+        });
         const map = new Map();
         actualRows.forEach((r) => {
           const key = normalizeSeller(r.sellerName);
@@ -1179,16 +1192,20 @@
           const m = map.get(k);
           const act = m ? Number(m.actual || 0) : 0;
           if (m) seen.add(k);
+          const fmCount = Number(fm.shipmentCount || 0);
+          const collected = act > 0;
           const row = {
             date: dateVal,
             seller: fm.sellerName,
-            fmCount: Number(fm.shipmentCount || 0),
+            fmCount,
+            status: collected ? "Collected" : "Not Collected",
+            reason: collected ? "" : (reasonByKey.get(k) || ""),
             route: normalizeRoute(fm.route) || "",
             actual: act,
-            variance: act - Number(fm.shipmentCount || 0),
-            note: act === 0 ? "Not Collected" : ""
+            variance: act - fmCount,
+            notCollectedReason: ""
           };
-          (act > 0 ? dash1Rows : dash2Rows).push(row);
+          (collected ? dash1Rows : dash2Rows).push(row);
         });
         map.forEach((act, key) => {
           if (!seen.has(key)) {
@@ -1196,10 +1213,12 @@
               date: dateVal,
               seller: act.sellerName,
               fmCount: 0,
+              status: "Collected",
+              reason: "",
               route: "Extra",
               actual: Number(act.actual || 0),
               variance: Number(act.actual || 0),
-              note: ""
+              notCollectedReason: ""
             });
           }
         });
@@ -1209,14 +1228,14 @@
       }
 
       const cleanTsvValue = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
-      const dash1ToTsv = () => [
-        "Date\tSeller\tFM\tRoute\tActual\tVariance",
-        ...dash1Rows.map((r) => [r.date, r.seller, r.fmCount, r.route, r.actual, r.variance].map(cleanTsvValue).join("\t"))
-      ].join("\n");
-      const dash2ToTsv = () => [
-        "Date\tSeller\tFM\tRoute\tActual\tVariance\tNote",
-        ...dash2Rows.map((r) => [r.date, r.seller, r.fmCount, r.route, r.actual, r.variance, r.note].map(cleanTsvValue).join("\t"))
-      ].join("\n");
+      const TSV_HEAD = "Date\tSeller Sent By FM\tCount of Shipments\tStatus\tReason\tRoute\tActual Nu Shipments\tVariance\tReason of Not Collected";
+      const rowToCells = (r) => [
+        r.date, r.seller, r.fmCount,
+        r.status || (Number(r.actual) > 0 ? "Collected" : "Not Collected"),
+        r.reason ?? "", r.route, r.actual, r.variance, r.notCollectedReason ?? ""
+      ];
+      const dash1ToTsv = () => [TSV_HEAD, ...dash1Rows.map((r) => rowToCells(r).map(cleanTsvValue).join("\t"))].join("\n");
+      const dash2ToTsv = () => [TSV_HEAD, ...dash2Rows.map((r) => rowToCells(r).map(cleanTsvValue).join("\t"))].join("\n");
 
       function renderFinal() {
         let sum = 0;
@@ -1225,20 +1244,16 @@
           sum += Number(r.actual || 0);
           if (!r.fmCount) extra++;
         });
-        if ($("dash1Body")) {
-          $("dash1Body").innerHTML = dash1Rows.length
-            ? dash1Rows.map((r) =>
-                `<tr><td>${esc(r.date)}</td><td>${esc(r.seller)}</td><td>${esc(r.fmCount)}</td><td>${esc(r.route)}</td><td>${esc(r.actual)}</td><td>${esc(r.variance)}</td></tr>`
-              ).join("")
-            : `<tr><td colspan="6" class="muted" style="text-align:center;">Waiting...</td></tr>`;
-        }
-        if ($("dash2Body")) {
-          $("dash2Body").innerHTML = dash2Rows.length
-            ? dash2Rows.map((r) =>
-                `<tr><td>${esc(r.date)}</td><td>${esc(r.seller)}</td><td>${esc(r.fmCount)}</td><td>${esc(r.route)}</td><td>${esc(r.actual)}</td><td>${esc(r.variance)}</td><td>${esc(r.note)}</td></tr>`
-              ).join("")
-            : `<tr><td colspan="7" class="muted" style="text-align:center;">Waiting...</td></tr>`;
-        }
+        const rowHtml = (r) => {
+          const cells = rowToCells(r);
+          const cls = cells[3] === "Collected" ? "color:#166534;background:#f0fdf4;" : "color:#991b1b;background:#fef2f2;";
+          return "<tr>" + cells.map((c, i) => i === 3
+            ? `<td><span style="${cls}padding:2px 8px;border-radius:999px;font-weight:700;">${esc(c)}</span></td>`
+            : `<td>${esc(c)}</td>`).join("") + "</tr>";
+        };
+        const emptyRow = '<tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr>';
+        if ($("dash1Body")) $("dash1Body").innerHTML = dash1Rows.length ? dash1Rows.map(rowHtml).join("") : emptyRow;
+        if ($("dash2Body")) $("dash2Body").innerHTML = dash2Rows.length ? dash2Rows.map(rowHtml).join("") : emptyRow;
         if ($("kpi1Rows")) $("kpi1Rows").textContent = String(dash1Rows.length);
         if ($("kpi1ActSum")) $("kpi1ActSum").textContent = String(sum);
         if ($("kpi1Extra")) $("kpi1Extra").textContent = String(extra);
@@ -1549,8 +1564,11 @@
       }
 
       const dl = (name, txt) => {
+        const csv = String(txt || "").split("\n").map((line) =>
+          line.split("\t").map((c) => `"${c.replace(/"/g, '""')}"`).join(",")
+        ).join("\r\n");
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob(["\uFEFF" + String(txt || "").replace(/\t/g, ",")], { type: "text/csv;charset=utf-8;" }));
+        a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
         a.download = name;
         a.click();
       };
