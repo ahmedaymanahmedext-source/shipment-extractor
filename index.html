@@ -172,6 +172,13 @@
     }
     .error { background: var(--error-bg); color: var(--error-text); border: 1px solid #fecaca; }
     .status-note { background: var(--ok-bg); color: var(--ok-text); border: 1px solid #bbf7d0; }
+    .combo { position: relative; min-width: 280px; }
+    .combo input { width: 100%; }
+    .combo-list { position: absolute; top: 100%; right: 0; left: 0; z-index: 50; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 230px; overflow-y: auto; margin-top: 4px; display: none; }
+    .combo-item { padding: 8px 12px; cursor: pointer; font-size: 13px; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; gap: 8px; }
+    .combo-item:hover, .combo-item.active { background: #fff7ed; }
+    .combo-item small { color: var(--muted); }
+    .combo-empty { padding: 10px 12px; color: var(--muted); font-size: 12px; }
     .muted { color: var(--muted); font-size: 12px; }
   </style>
 <base target="_blank">
@@ -1400,9 +1407,8 @@
           html += '<p class="muted">أسماء وصلت فعلياً ومش مربوطة بسيلر في FM. اختار السيلر المقابل ليها:</p>';
           manualExtras.forEach((n, i) => {
             html += `<div class="row" style="margin-bottom:6px;"><strong style="min-width:170px;">${esc(n)}</strong><span class="muted">←</span>` +
-              `<input type="text" list="fmNamesList" data-i="${i}" placeholder="ابحث واختار سيلر FM..." autocomplete="off" style="min-width:260px;" /></div>`;
+              `<div class="combo"><input type="text" data-i="${i}" placeholder="اكتب للبحث في سيلرز FM..." autocomplete="off" /><div class="combo-list"></div></div></div>`;
           });
-          html += '<datalist id="fmNamesList">' + ordered.map((o) => `<option value="${esc(o)}">${missing.has(o) ? "(لم يُستلم)" : ""}</option>`).join("") + "</datalist>";
         } else {
           html += '<p class="muted">لا توجد أسماء غير مربوطة.</p>';
         }
@@ -1416,17 +1422,30 @@
       }
 
       if ($("manualLinkBox")) {
-        $("manualLinkBox").addEventListener("change", (e) => {
-          const inp = e.target.closest("input[data-i]");
-          if (!inp) return;
-          const box = $("manualLinkBox");
-          const typed = inp.value.trim().toLowerCase();
-          if (!typed) return;
-          const an = (box._ordered || []).find((o) => o.toLowerCase() === typed);
-          if (!an) {
-            showError("اختار الاسم من القايمة اللي بتظهر وانت بتكتب (لازم يكون مطابق لاسم موجود في FM).");
-            return;
-          }
+        const comboBox = $("manualLinkBox");
+        const comboMatches = (q, opts, missing) => {
+          const t = q.trim().toLowerCase();
+          const ct = cleanName(q);
+          const sq = skeleton(q);
+          const list = !t ? opts : opts.filter((o) => {
+            const lo = o.toLowerCase();
+            return lo.includes(t) || (ct && cleanName(o).includes(ct)) || (sq.length >= 2 && skeleton(o).includes(sq));
+          });
+          return list.slice(0, 60);
+        };
+        const closeCombos = () => comboBox.querySelectorAll(".combo-list").forEach((l) => (l.style.display = "none"));
+        const showCombo = (inp) => {
+          const list = inp.parentElement.querySelector(".combo-list");
+          const opts = comboBox._ordered || [];
+          const missing = new Set(dash2Rows.map((r) => r.seller));
+          const found = comboMatches(inp.value, opts, missing);
+          closeCombos();
+          list.innerHTML = found.length
+            ? found.map((o) => `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span>${missing.has(o) ? "<small>لم يُستلم</small>" : ""}</div>`).join("")
+            : '<div class="combo-empty">مفيش نتائج مطابقة</div>';
+          list.style.display = "block";
+        };
+        const linkExtra = (inp, an) => {
           const bn = manualExtras[Number(inp.dataset.i)];
           const bk = baseKey(bn), ak = baseKey(an);
           if (!bk || !ak) return;
@@ -1434,7 +1453,27 @@
           persistAliases();
           reconcile({ parse: false, openTab: false });
           showNote(`تم ربط "${bn}" بـ "${an}".`);
+        };
+        comboBox.addEventListener("focusin", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp); });
+        comboBox.addEventListener("input", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp); });
+        comboBox.addEventListener("keydown", (e) => {
+          const inp = e.target.closest("input[data-i]");
+          if (!inp) return;
+          if (e.key === "Escape") closeCombos();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const first = inp.parentElement.querySelector(".combo-item");
+            if (first) linkExtra(inp, first.dataset.name);
+          }
         });
+        comboBox.addEventListener("mousedown", (e) => {
+          const item = e.target.closest(".combo-item");
+          if (!item) return;
+          e.preventDefault();
+          const inp = item.closest(".combo").querySelector("input[data-i]");
+          linkExtra(inp, item.dataset.name);
+        });
+        document.addEventListener("mousedown", (e) => { if (!e.target.closest(".combo")) closeCombos(); });
         $("manualLinkBox").addEventListener("click", (e) => {
           const a = e.target.closest("a[data-del]");
           if (!a) return;
