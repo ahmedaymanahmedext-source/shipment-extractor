@@ -383,6 +383,7 @@
       let fmRows = [];
       let failedIndices = [];
       let activeJob = null;
+      let actualFiles = [];
       let actualRows = [];
       let dash1Rows = [];
       let dash2Rows = [];
@@ -646,19 +647,73 @@
       }
 
       bindUploadZone("fmPickBtn", "fmFileInput", "fmDropzone", addFmFiles);
+function addActualFiles(list) {
+        const imgs = Array.from(list || []).filter(isImageFile);
+        if (!imgs.length) return showError("الملف المختار مش صورة مدعومة.");
+        actualFiles.push(...imgs);
+        if ($("actFilesInfo")) {
+          $("actFilesInfo").textContent = actualFiles.map((f) => f.name).join(" ، ");
+        }
+        setPill("courierStatus", "waiting", "Ready");
+        extractActualFromImages(imgs);
+      }
+
+      async function extractActualFromImages(imgs) {
+        const validImgs = (imgs || []).filter(isImageFile);
+        if (!validImgs.length) return;
+        clearMsg();
+        setPill("courierStatus", "working", "Working");
+        setPill("actDashStatus", "working", "Working");
+        try {
+          const parts = [
+            {
+              text: 'Extract seller actual counts from these sheet/pivot images. Return ONLY JSON array: [{"sellerName":"","actual":0}].'
+            }
+          ];
+          for (const file of validImgs) {
+            parts.push({ inlineData: await readImageBase64(file) });
+          }
+          const parsed = await callGemini(parts);
+          const lines = (Array.isArray(parsed) ? parsed : [])
+            .map((r) => {
+              const name = String(r?.sellerName ?? r?.seller ?? "").trim();
+              const qty = Number(r?.actual ?? r?.count ?? 0) || 0;
+              return name ? `${name}\t${qty}` : "";
+            })
+            .filter(Boolean);
+
+          if ($("actualPaste")) {
+            $("actualPaste").value = [$("actualPaste").value, ...lines].filter(Boolean).join("\n");
+          }
+          parseActual();
+          saveState(true);
+          setPill("courierStatus", "done", "Done");
+          setPill("sheetBoxBadge", "done", "Done");
+          showNote(`تم استخراج ${lines.length} صف في الداتا الفعلية.`);
+        } catch (err) {
+          setPill("courierStatus", "error", "Failed");
+          setPill("actDashStatus", "error", "Error");
+          showError(err?.message || "فشل استخراج صور الداتا الفعلية.");
+        }
+      }
+
       bindUploadZone("actPickBtn", "actFileInput", "actDropzone", async (files) => {
         if (!files.length) return;
-        if ($("actFilesInfo")) $("actFilesInfo").textContent = files.map((f) => f.name).join(" ، ");
         const imgs = files.filter(isImageFile);
-        if (imgs.length) addFmFiles(imgs);
+        if (imgs.length) addActualFiles(imgs);
+
         const texts = files.filter((f) => /\.(csv|tsv|txt)$/i.test(f.name || ""));
         if (texts.length && $("actualPaste")) {
           const chunks = await Promise.all(texts.map((f) => f.text()));
           $("actualPaste").value = [$("actualPaste").value, ...chunks].filter(Boolean).join("\n");
+          if ($("actFilesInfo")) {
+            const names = [...actualFiles.map((f) => f.name), ...texts.map((f) => f.name)];
+            $("actFilesInfo").textContent = names.join(" ، ");
+          }
           parseActual();
+          saveState(true);
         }
       });
-
       function readImageBase64(file) {
         return new Promise((resolve, reject) => {
           const url = safeCreateObjectUrl(file);
