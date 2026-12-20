@@ -146,6 +146,14 @@
     .error, .status-note { border-radius: 12px; padding: 14px; margin-top: 16px; font-size: 12px; white-space: pre-wrap; display: none; border: 1px solid var(--border); }
     .error { background: var(--error-bg); color: var(--error-text); }
     .status-note { background: var(--ok-bg); color: var(--ok-text); }
+    .chip { padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+    .chip-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .chip-bad { background: var(--error-bg); color: var(--error-text); }
+    .check { padding: 8px 12px; border-radius: 10px; font-size: 12px; margin-bottom: 6px; border: 1px solid var(--border); overflow-wrap: anywhere; }
+    .check-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .check-bad { background: var(--error-bg); color: var(--error-text); }
+    .check-warn { background: var(--work-bg); color: var(--work-text); }
+    .warn-box { display: none; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--work-bg); color: var(--work-text); border: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
     .combo { position: relative; min-width: min(280px, 100%); max-width: 100%; }
     .combo input { width: 100%; }
     .combo-list { position: absolute; top: 100%; right: 0; left: 0; z-index: 50; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); max-height: 230px; overflow-y: auto; margin-top: 4px; display: none; }
@@ -204,7 +212,6 @@
         <button type="button" class="btn btn-primary" id="pinKeyBtn">تثبيت المفتاح</button>
         <button type="button" class="btn btn-danger" id="clearKeyBtn">مسح / فك التثبيت</button>
         <button type="button" class="btn btn-danger" id="clearSavedDataBtn">مسح الداتا المحفوظة</button>
-
         </div>
         <div class="muted" id="keyStatus" style="margin-top:10px;"></div>
       </section>
@@ -240,7 +247,7 @@
             </label>
             <button type="button" class="btn btn-danger" id="fmClearBtn" style="margin-right:auto;">مسح</button>
             <span class="muted" id="fmCount">0 صورة</span>
-            <span id="fmDupInfo" class="muted" style="color:#dc2626;font-weight:700;"></span>
+            <span id="fmDupInfo" class="muted" style="font-weight:700;"></span>
           </div>
           <div id="fmThumbs" class="thumbs"></div>
           <div class="row">
@@ -303,6 +310,7 @@
             <button type="button" class="btn btn-danger" id="actClearBtn">مسح</button>
           </div>
           <div class="muted" id="actFilesInfo" style="margin-top:8px;"></div>
+          <div id="actUnparsedBox" class="warn-box"></div>
         </div>
 
         <div class="card">
@@ -339,6 +347,13 @@
     </div>
 
     <div id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>فحص صحة الأرقام</h2>
+        </div>
+        <div id="checkBox"></div>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <h2>داش بورد 1: Collected (المستلم فعلياً + الإضافي)</h2>
@@ -401,8 +416,8 @@
       const STATE_KEY = "shipment_extractor_saved_state_v1";
       const MODEL = "gemini-3.5-flash-lite";
       const BATCH_SIZE = 3;
-      const MAX_DIM = 900;
-      const QUALITY = 0.65;
+      const MAX_DIM = 2000;
+      const QUALITY = 0.85;
 
       const $ = (id) => document.getElementById(id);
       const apiKeyInput = $("apiKeyInput");
@@ -412,7 +427,8 @@
       const errorBox = $("errorBox");
       const noteBox = $("noteBox");
       if (reportDate && !reportDate.value) {
-        reportDate.value = new Date().toISOString().slice(0, 10);
+        const now = new Date();
+        reportDate.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       }
 
       let fmFiles = [];
@@ -427,6 +443,9 @@
       let dash1Rows = [];
       let dash2Rows = [];
       let saveTimer = null;
+      let actualUnparsed = [];     // lines that contain a number but could not be understood
+      let multiRouteWarnings = []; // sellers with more than one FM route
+      let fmBaseRows = [];         // FM rows restored from a previous session (their images are no longer in memory)
 
       const isBlobLike = (f) =>
         typeof Blob !== "undefined" && (f instanceof Blob || (f && typeof f.arrayBuffer === "function"));
@@ -576,6 +595,7 @@
           }
           if (typeof s.actualPaste === "string" && $("actualPaste")) $("actualPaste").value = s.actualPaste;
           fmRows = Array.isArray(s.fmRows) ? s.fmRows : [];
+          fmBaseRows = fmRows.map((r) => ({ ...r }));
           failedIndices = Array.isArray(s.failedIndices) ? s.failedIndices.filter((n) => Number.isInteger(n) && n >= 0) : [];
           actualRows = Array.isArray(s.actualRows) ? s.actualRows : [];
           actualExceptions = Array.isArray(s.actualExceptions) ? s.actualExceptions : [];
@@ -604,6 +624,7 @@
           routeOverrides = {};
           fmHashes.clear();
           actualHashes.clear();
+          fmBaseRows = [];
           queuedFm.clear();
           if ($("fmDupInfo")) $("fmDupInfo").textContent = "";
           fmFiles = [];
@@ -873,20 +894,35 @@
       async function callGemini(parts) {
         const key = getApiKey();
         if (!key) throw new Error("ثبّت مفتاح Gemini API أولاً.");
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts }],
-              generationConfig: { temperature: 0, responseMimeType: "application/json" }
-            })
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`;
+        const body = JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json" }
+        });
+        let lastErr;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const err = new Error(data?.error?.message || `HTTP ${res.status}`);
+              err.retry = [429, 500, 502, 503, 504].includes(res.status);
+              throw err;
+            }
+            const cand = data?.candidates?.[0];
+            const text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
+            if (!text.trim()) {
+              throw new Error(data?.promptFeedback?.blockReason ? `Gemini رفض الطلب (${data.promptFeedback.blockReason}).` : "Gemini رجّع رد فاضي.");
+            }
+            if (cand?.finishReason === "MAX_TOKENS") throw new Error("رد Gemini اتقطع لأنه طويل. قلل عدد الصور وحاول تاني.");
+            return parseJsonLoose(text);
+          } catch (e) {
+            lastErr = e;
+            if (!(e.retry || e instanceof TypeError) || attempt === 2) break;
+            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
           }
-        );
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
-        return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
+        }
+        throw lastErr;
       }
 
       // Normalize route/VPU names (e.g. Arabic report title -> "VPU Nozha")
@@ -898,18 +934,32 @@
 
       function rebuildFm() {
         const map = new Map();
-        const add = (item) => {
-          const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
-          const route = normalizeRoute(String(item?.route ?? item?.zone ?? "").trim().slice(0, 60));
-          const shipmentCount = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
-          if (!sellerName && !shipmentCount) return;
-          const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}`;
-          const prev = map.get(k);
-          if (prev) prev.shipmentCount += shipmentCount;
-          else map.set(k, { sellerName, route, shipmentCount });
+        const seenMax = new Map(); // identical row -> most times it appeared inside one earlier source
+        const addSource = (list) => {
+          const local = new Map();
+          (Array.isArray(list) ? list : []).forEach((item) => {
+            const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
+            const route = normalizeRoute(String(item?.route ?? item?.zone ?? "").trim().slice(0, 60));
+            const shipmentCount = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
+            if (!sellerName && !shipmentCount) return;
+            const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}||${shipmentCount}`;
+            if (!local.has(k)) local.set(k, []);
+            local.get(k).push({ sellerName, route, shipmentCount });
+          });
+          local.forEach((rows, k) => {
+            const already = seenMax.get(k) || 0;
+            // a row that an earlier image already contained (same seller, route and count) is an overlap, not a new row
+            rows.slice(already).forEach((r) => {
+              const mk = `${r.sellerName.toLowerCase()}||${r.route.toLowerCase()}`;
+              const prev = map.get(mk);
+              if (prev) prev.shipmentCount += r.shipmentCount;
+              else map.set(mk, { ...r });
+            });
+            seenMax.set(k, Math.max(already, rows.length));
+          });
         };
-        if (!fmRowsByFile.length) fmRows.forEach(add);
-        fmRowsByFile.forEach((list) => Array.isArray(list) && list.forEach(add));
+        addSource(fmBaseRows);
+        fmRowsByFile.forEach(addSource);
         fmRows = Array.from(map.values());
         renderFm();
         saveState();
@@ -995,6 +1045,13 @@
               valid.forEach((idx) => nextFailed.add(idx));
               activeJob.errors.push("تنسيق رد Gemini غير مطابق.");
             }
+            valid.forEach((idx) => {
+              if (Array.isArray(fmRowsByFile[idx]) && !fmRowsByFile[idx].length) {
+                fmRowsByFile[idx] = null;
+                nextFailed.add(idx);
+                activeJob.errors.push(`${fmFiles[idx]?.name || idx}: الصورة رجعت بدون أي صفوف. أعد المحاولة أو تأكد إنها صورة FM.`);
+              }
+            });
             rebuildFm();
           } catch (e) {
             valid.forEach((idx) => nextFailed.add(idx));
@@ -1044,6 +1101,7 @@
           failedIndices = [];
           fmHashes.clear();
           queuedFm.clear();
+          fmBaseRows = [];
           if ($("fmDupInfo")) $("fmDupInfo").textContent = "";
           if ($("fmThumbs")) $("fmThumbs").innerHTML = "";
           if ($("fmCount")) $("fmCount").textContent = "0 صورة";
@@ -1061,7 +1119,7 @@
         Alsalam: ["Alsalam", "Al Salam", "السلام"],
         Decathlon: ["Decathlon", "ديكاثلون", "ديكاتلون"],
         ElRawda: ["ElRawda", "El Rawda", "Al Rawda", "الروضة", "الروضه"],
-        "LC Waikiki": ["LC Waikiki", "LCWaikiki", "LC وايكيكي", "إل سي وايكيكي", "ال سي وايكيكي", "السي وايكيكي", "ال سي واكيكي"],
+        "LC Waikiki": ["LC Waikiki", "LC", "LC Waikiki Marketplace", "LC Waikiki Market Place", "LC Waikiki Market", "LCWaikiki", "إل سي", "ال سي", "ال سي وايكيكي ماركت بليس", "LC وايكيكي", "إل سي وايكيكي", "ال سي وايكيكي", "السي وايكيكي", "ال سي واكيكي"],
         oscar: ["oscar", "أوسكار", "اوسكار", "اوسكر"],
         Paric: ["Paric", "باريك"],
         "R&D": ["R&D", "R and D", "R D", "RD", "آر أند دي", "ار اند دي", "ار دي"]
@@ -1104,7 +1162,7 @@
       }
 
       const actualExceptionPatterns = [
-        ["إجازة", /إجازة|اجازة|\b(?:vacation|leave|off)\b/i],
+        ["إجازة", /إجازة|اجازة|\b(?:vacation|on\s+leave|day\s+off)\b/i],
         ["مش جاهز", /مش\s+جاهز|غير\s+جاهز|\b(?:not\s+ready|pending)\b/i],
         ["مرتجع", /مرتجع|\b(?:return|rtn)\b/i],
         ["تأجيل", /تأجيل|تاجيل|\b(?:postpone|delay)\b/i]
@@ -1138,26 +1196,51 @@
           .trim();
       }
 
+      // words that only describe the quantity ("received 5 orders from X") and are not part of the seller name
+      const QTY_NOISE = new Set(["تم","استلام","استلمت","استلمنا","استلمه","استلمها","جبت","جاب","جابت","جبنا","جايب","جيب","وصل","وصلت","عدد","كام","من","مع","اوردر","اوردرات","اورد","طلب","طلبات","شحنه","شحنة","شحنات","قطعه","قطعة","قطع","order","orders","pcs","pc","shipment","shipments","received","receive","got","count","qty","quantity"]);
+      const QTY_ADJ = new Set(["استلام","استلمت","استلمنا","استلمه","استلمها","جبت","جاب","جابت","جبنا","عدد","اوردر","اوردرات","اورد","طلب","طلبات","شحنه","شحنة","شحنات","قطعه","قطعة","قطع","order","orders","pcs","pc","shipment","shipments","received","receive","got","qty"]);
+      const IGNORE_NAME = /^(?:grand\s*total|total|sum|الاجمالي|اجمالي|المجموع|مجموع|الكل)$/i;
+      // removes only the returned quantity: "X 5 مرتجع 2" -> "X 5", "2 مرتجع X 5" -> "X 5"
+      const RETURN_WORD = "(?:مرتجع(?:ات)?|\\b(?:returns?|rtn)\\b)";
+      const stripReturn = (s) => {
+        let out = s.replace(new RegExp(RETURN_WORD + "\\s*\\d+", "gi"), " ");
+        if (out === s) out = s.replace(new RegExp("\\d+\\s*" + RETURN_WORD, "gi"), " ");
+        return out.replace(new RegExp(RETURN_WORD, "gi"), " ");
+      };
+      const DATE_LIKE = /^\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4}$/;
+
+      // One number + the rest of the words = quantity + seller. Anything unclear returns null (and is reported, never dropped silently).
       function parseActualQuantityLine(line) {
-        const t = normalizeActualLine(line).trim();
+        const t = normalizeActualLine(line)
+          .replace(/(\d),(\d{3})(?!\d)/g, "$1$2")
+          .replace(/[=:：()\[\]{}|•*_،,;؛]+/g, " ")
+          .replace(/(^|\s)[-–—]+(?=\s|$)/g, " ")
+          .trim();
         if (!t) return null;
-        const received = t.match(/^(?:تم\s+)?(?:استلام)\s+(\d+)\s*(?:(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنة|شحنه)\s+|orders?\s+)?(.+)$/i);
-        if (received) return { sellerName: received[2].trim(), qty: Number(received[1]) };
-
-        const compactReceived = t.match(/^(\d+)\s*(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنه|orders?)\s+(.+)$/i);
-        if (compactReceived) return { sellerName: compactReceived[2].trim(), qty: Number(compactReceived[1]) };
-
-        const named = t.match(/^(.+?)[\s:：\-–—]+(\d+)$/);
-        if (named) {
-          const sellerName = named[1].replace(/^[\s:：\-–—]+|[\s:：\-–—]+$/g, "").trim();
-          if (sellerName) return { sellerName, qty: Number(named[2]) };
-        }
-        return null;
+        const raw = t.split(/\s+/);
+        const isNum = (w) => /^\d+$/.test(w);
+        // a number sitting next to a counting word ("استلام 4 اوردر", "LC جبت 172") is the quantity
+        const next = raw.map((w, i) => isNum(w) && (QTY_ADJ.has((raw[i - 1] || "").toLowerCase()) || QTY_ADJ.has((raw[i + 1] || "").toLowerCase())));
+        const tokens = [], adj = [];
+        raw.forEach((w, i) => { if (!QTY_NOISE.has(w.toLowerCase())) { tokens.push(w); adj.push(next[i]); } });
+        const nums = tokens.map((w, i) => (isNum(w) ? i : -1)).filter((i) => i >= 0);
+        if (!nums.length) return null;
+        const adjNums = nums.filter((i) => adj[i]);
+        let qi;
+        if (adjNums.length === 1) qi = adjNums[0];
+        else if (nums.length === 1) qi = nums[0];
+        else if (isNum(tokens[tokens.length - 1])) qi = tokens.length - 1; // "Kitchen 365 5": quantity is the last number
+        else if (isNum(tokens[0])) qi = 0;
+        else return null;
+        const sellerName = tokens.filter((_, i) => i !== qi).join(" ").replace(/^[\s\-–—]+|[\s\-–—]+$/g, "").trim();
+        if (!sellerName || !/\p{L}/u.test(sellerName)) return null;
+        return { sellerName, qty: Number(tokens[qi]) };
       }
 
       function parseActual() {
         const map = new Map();
         actualExceptions = [];
+        actualUnparsed = [];
         actualCourierCount = 0;
         let sheetEntriesCount = 0;
 
@@ -1172,39 +1255,43 @@
           return true;
         };
 
-        const collectException = (line, source) => {
+        const processLine = (line, source) => {
+          if (!line.trim()) return;
+          let work = line;
           const status = classifyException(line);
-          if (!status) return false;
-          actualExceptions.push({
-            sellerName: actualExceptionSeller(line),
-            status,
-            source,
-            rawLine: line
-          });
-          return true;
+          if (status) {
+            actualExceptions.push({ sellerName: actualExceptionSeller(line), status, source, rawLine: line });
+            if (status !== "مرتجع") return; // not ready / on leave / postponed: nothing was collected
+            // a return line may also carry the received quantity ("X 5 مرتجع 2"): keep the 5, drop the return part
+            work = stripReturn(normalizeActualLine(line));
+            if (!/\d/.test(work)) return;
+          }
+          let found = null;
+          if (source === "Sheet") {
+            const t = normalizeActualLine(work).replace(/(\d),(\d{3})(?!\d)/g, "$1$2").trim();
+            const cols = t.split(t.includes("\t") ? /\t/ : /[,;]/).map((x) => x.trim()).filter((x) => x !== "");
+            if (cols.length >= 2) {
+              const isQty = (c) => /^\d+(?:\.\d+)?$/.test(c);
+              let qi = -1;
+              for (let i = cols.length - 1; i >= 0; i--) if (isQty(cols[i])) { qi = i; break; }
+              const ni = cols.findIndex((c, i) => i !== qi && /\p{L}/u.test(c) && !DATE_LIKE.test(c));
+              if (qi >= 0 && ni >= 0) found = { sellerName: cols[ni], qty: Number(cols[qi]) };
+            }
+            if (!found) found = parseActualQuantityLine(t);
+          } else {
+            found = parseActualQuantityLine(work);
+          }
+          if (found && IGNORE_NAME.test(found.sellerName.trim())) return; // "Grand Total" style rows
+          if (found && add(found.sellerName, found.qty, source)) {
+            if (source === "Sheet") sheetEntriesCount++;
+            else actualCourierCount++;
+            return;
+          }
+          if (/\d/.test(work)) actualUnparsed.push({ source, line });
         };
 
-        ($("courierArabicPaste")?.value || "").split(/\r?\n/).forEach((line) => {
-          if (!line.trim() || collectException(line, "Courier")) return;
-          const parsed = parseActualQuantityLine(line);
-          if (parsed && add(parsed.sellerName, parsed.qty, "Courier")) actualCourierCount++;
-        });
-
-        ($("actualPaste")?.value || "").split(/\r?\n/).forEach((line) => {
-          if (!line.trim() || collectException(line, "Sheet")) return;
-          const t = normalizeActualLine(line).trim();
-          const cols = t.split(/\t|,|;/).map((x) => x.trim());
-          const qtyText = cols[cols.length - 1] || "";
-          const qty = Number(qtyText);
-          let added = false;
-          if (cols.length >= 2 && qtyText !== "" && Number.isFinite(qty)) {
-            added = add(cols.slice(0, -1).join(" "), qty, "Sheet");
-          } else {
-            const parsed = parseActualQuantityLine(t);
-            if (parsed) added = add(parsed.sellerName, parsed.qty, "Sheet");
-          }
-          if (added) sheetEntriesCount++;
-        });
+        ($("courierArabicPaste")?.value || "").split(/\r?\n/).forEach((l) => processLine(l, "Courier"));
+        ($("actualPaste")?.value || "").split(/\r?\n/).forEach((l) => processLine(l, "Sheet"));
 
         actualRows = Array.from(map.values());
         renderActual(sheetEntriesCount);
@@ -1228,6 +1315,14 @@
                 .map((r) => `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`)
                 .join("")
             : `<tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr>`;
+        }
+        const ub = $("actUnparsedBox");
+        if (ub) {
+          ub.style.display = actualUnparsed.length ? "block" : "none";
+          ub.innerHTML = actualUnparsed.length
+            ? `<strong>⚠ ${actualUnparsed.length} سطر فيه رقم ومتفهمش، ومش محسوب. صلّحه (اسم السيلر + الرقم) وهيتحسب:</strong><br>` +
+              actualUnparsed.slice(0, 30).map((u) => `• <code>${esc(u.line)}</code>`).join("<br>")
+            : "";
         }
         if ($("actCourierCount")) $("actCourierCount").textContent = String(actualCourierCount);
         if ($("actIgnoredReturns")) {
@@ -1293,11 +1388,32 @@
         const seen = new Set();
         dash1Rows = [];
         dash2Rows = [];
+        multiRouteWarnings = [];
+        // A seller can have several FM rows (routes) but its actual total exists only once.
+        // It is handed out route by route up to each route's FM count; any surplus goes to the last route.
+        const groups = new Map();
         fmRows.forEach((fm) => {
           const k = normalizeSeller(fm.sellerName);
+          if (!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(fm);
+        });
+        const allocated = new Map();
+        groups.forEach((rows, k) => {
           const m = map.get(k);
-          const act = m ? Number(m.actual || 0) : 0;
+          let remaining = m ? Number(m.actual || 0) : 0;
           if (m) seen.add(k);
+          rows.forEach((fm, i) => {
+            const give = i === rows.length - 1 ? remaining : Math.min(remaining, Number(fm.shipmentCount || 0));
+            allocated.set(fm, give);
+            remaining -= give;
+          });
+          if (rows.length > 1 && m && Number(m.actual) > 0) {
+            multiRouteWarnings.push(`${rows[0].sellerName}: له ${rows.length} Routes. الفعلي (${m.actual}) اتوزع بالترتيب على الـ Routes، راجع التوزيع.`);
+          }
+        });
+        fmRows.forEach((fm) => {
+          const k = normalizeSeller(fm.sellerName);
+          const act = allocated.get(fm) || 0;
           const fmCount = Number(fm.shipmentCount || 0);
           const collected = act > 0;
           const row = {
@@ -1314,7 +1430,7 @@
           (collected ? dash1Rows : dash2Rows).push(row);
         });
         map.forEach((act, key) => {
-          if (!seen.has(key)) {
+          if (!seen.has(key) && Number(act.actual || 0) > 0) {
             dash1Rows.push({
               date: dateVal,
               seller: act.sellerName,
@@ -1352,9 +1468,9 @@
         });
         const rowHtml = (r) => {
           const cells = rowToCells(r);
-          const cls = cells[3] === "Collected" ? "color:#166534;background:#f0fdf4;" : "color:#991b1b;background:#fef2f2;";
+          const cls = cells[3] === "Collected" ? "chip chip-ok" : "chip chip-bad";
           return "<tr>" + cells.map((c, i) => i === 3
-            ? `<td><span style="${cls}padding:2px 8px;border-radius:999px;font-weight:700;">${esc(c)}</span></td>`
+            ? `<td><span class="${cls}">${esc(c)}</span></td>`
             : `<td>${esc(c)}</td>`).join("") + "</tr>";
         };
         const emptyRow = '<tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr>';
@@ -1368,7 +1484,44 @@
         setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
         if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
         if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
+        renderChecks();
         renderManualLinks();
+      }
+
+      function renderChecks() {
+        const box = $("checkBox");
+        if (!box) return;
+        if (!dash1Rows.length && !dash2Rows.length) {
+          box.innerHTML = '<p class="muted">اضغط "مطابقة" وهتظهر هنا نتيجة فحص الأرقام.</p>';
+          return;
+        }
+        const sum = (rows, f) => rows.reduce((s, r) => s + Number(r[f] || 0), 0);
+        const fmTotal = fmRows.reduce((s, r) => s + Number(r.shipmentCount || 0), 0);
+        const fmTables = sum(dash1Rows, "fmCount") + sum(dash2Rows, "fmCount");
+        const actTotal = actualRows.reduce((s, r) => s + Number(r.actual || 0), 0);
+        const actTables = sum(dash1Rows, "actual") + sum(dash2Rows, "actual");
+        const line = (cls, text) => `<div class="check check-${cls}">${text}</div>`;
+        const extras = dash1Rows.filter((r) => !r.fmCount);
+        let html = "";
+        html += fmTotal === fmTables
+          ? line("ok", `✓ إجمالي FM مظبوط: ${fmTotal} (نفسه في الجدولين)`)
+          : line("bad", `✗ إجمالي FM مش متطابق: المستخرج ${fmTotal} والجدولين ${fmTables}`);
+        html += actTotal === actTables
+          ? line("ok", `✓ إجمالي الفعلي مظبوط: ${actTotal} (نفسه في الجدولين)`)
+          : line("bad", `✗ إجمالي الفعلي مش متطابق: المدخل ${actTotal} والجدولين ${actTables}`);
+        if (actualUnparsed.length) {
+          html += line("bad", `✗ ${actualUnparsed.length} سطر فيه رقم ومتفهمش (مش محسوب):<br>` +
+            actualUnparsed.slice(0, 30).map((u) => `• <code>${esc(u.line)}</code>`).join("<br>"));
+        } else {
+          html += line("ok", "✓ كل الأسطر اللي فيها أرقام اتفهمت واتحسبت");
+        }
+        if (extras.length) {
+          html += line("warn", `⚠ ${extras.length} اسم وصل فعلياً ومش في FM (Extra): ${extras.map((r) => esc(r.seller)).join(" ، ")}`);
+        }
+        multiRouteWarnings.forEach((w) => { html += line("warn", "⚠ " + esc(w)); });
+        const returns = actualExceptions.filter((e) => e.status === "مرتجع").length;
+        if (returns) html += line("warn", `ℹ ${returns} سطر مرتجع اتستبعد من الحساب.`);
+        box.innerHTML = html;
       }
 
       // ===== Seller linking: local fuzzy -> AI (index based) -> manual =====
@@ -1428,9 +1581,11 @@
           });
         });
         cand.sort((x, y) => y.sc - x.sc);
+        const ambiguous = (c) => cand.some((o) => o !== c && ((o.bn === c.bn && o.an !== c.an) || (o.an === c.an && o.bn !== c.bn)) && o.sc >= c.sc - 0.05);
+        const safe = cand.filter((c) => !ambiguous(c));
         const usedA = new Set(), usedB = new Set();
         let n = 0;
-        cand.forEach(({ an, bn }) => {
+        safe.forEach(({ an, bn }) => {
           if (usedA.has(an) || usedB.has(bn)) return;
           usedA.add(an); usedB.add(bn);
           const bk = baseKey(bn), ak = baseKey(an);
