@@ -596,80 +596,17 @@
       border-color: #25332c !important;
     }
 
-  </style>
-<base target="_blank">
-<script>
-    (function(){
-      try {
-        var t = localStorage.getItem("shipment_extractor_theme_v1");
-        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
-      } catch (e) {}
-      // Capture-phase fallback so tabs & dark mode always toggle even if anything else throws
-      window.__toggleThemeNow = function() {
-        var cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-        var next = cur === "dark" ? "light" : "dark";
-        document.documentElement.setAttribute("data-theme", next);
-        try { localStorage.setItem("shipment_extractor_theme_v1", next); } catch (e) {}
-        var btn = document.getElementById("themeToggleBtn");
-        if (btn) btn.textContent = next === "dark" ? "وضع فاتح" : "وضع داكن";
-        if (typeof renderFinal === "function") { try { renderFinal(); } catch (e) {} }
-      };
-      window.__openTabNow = function(tabId) {
-        if (!tabId) return;
-        document.querySelectorAll(".tab-btn").forEach(function(b) {
-          b.classList.toggle("active", b.dataset.tab === tabId);
-        });
-        document.querySelectorAll(".tab-panel").forEach(function(p) {
-          p.classList.toggle("active", p.id === tabId);
-        });
-        try {
-          var raw = localStorage.getItem("shipment_extractor_saved_state_v1");
-          var st = raw ? JSON.parse(raw) : {};
-          st.activeTab = tabId;
-          localStorage.setItem("shipment_extractor_saved_state_v1", JSON.stringify(st));
-        } catch (e) {}
-      };
-    })();
-  </script>
-  <script>
-    (function() {
-      function syncBtn() {
-        var isDark = document.documentElement.getAttribute("data-theme") === "dark";
-        var btn = document.getElementById("themeToggleBtn");
-        if (btn) btn.textContent = isDark ? "وضع فاتح" : "وضع داكن";
-      }
-      syncBtn();
-      document.addEventListener("click", function(e) {
-        var tBtn = e.target && e.target.closest ? e.target.closest("#themeToggleBtn") : null;
-        if (tBtn) {
-          e.preventDefault();
-          if (typeof window.__toggleThemeNow === "function") {
-            window.__toggleThemeNow();
-          } else {
-            var cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-            var next = cur === "dark" ? "light" : "dark";
-            document.documentElement.setAttribute("data-theme", next);
-            try { localStorage.setItem("shipment_extractor_theme_v1", next); } catch (err) {}
-          }
-          syncBtn();
-          return;
-        }
-        var tabBtn = e.target && e.target.closest ? e.target.closest(".tab-btn") : null;
-        if (tabBtn && tabBtn.dataset && tabBtn.dataset.tab) {
-          e.preventDefault();
-          if (typeof window.__openTabNow === "function") {
-            window.__openTabNow(tabBtn.dataset.tab);
-          } else {
-            var id = tabBtn.dataset.tab;
-            document.querySelectorAll(".tab-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.tab === id); });
-            document.querySelectorAll(".tab-panel").forEach(function(p){ p.classList.toggle("active", p.id === id); });
-          }
-        }
-      }, true);
-    })();
-  </script>
+  
+    label.file-pick-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+</style>
 </head>
 <body>
+
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand-box">
@@ -735,7 +672,7 @@
           <div id="fmDropzone" class="dropzone">
             <p style="margin:0 0 8px;font-weight:600;">اسحب صور FM وأفلتها هنا</p>
             <button type="button" class="btn btn-secondary" id="fmPickBtn">اختيار الصور</button>
-            <input type="file" id="fmFileInput" accept="image/*" multiple hidden />
+            <input type="file" id="fmFileInput" accept="image/*" multiple style="position:fixed;left:-9999px;opacity:0;" />
           </div>
           <div class="row">
             <label style="display:flex;align-items:center;gap:6px;">
@@ -788,7 +725,7 @@
           <div id="actDropzone" class="dropzone">
             <p style="margin:0 0 8px;font-weight:600;">ارفع ملف CSV/TXT أو صور Pivot/الشيت</p>
             <button type="button" class="btn btn-secondary" id="actPickBtn">اختيار ملفات / صور</button>
-            <input type="file" id="actFileInput" accept=".csv,.tsv,.txt,image/*" multiple hidden />
+            <input type="file" id="actFileInput" accept=".csv,.tsv,.txt,image/*" multiple style="position:fixed;left:-9999px;opacity:0;" />
           </div>
           <div class="row" style="justify-content:space-between;margin-top:12px;">
             <span class="muted"><strong>رسائل المندوب عربي (الواتس):</strong></span>
@@ -2280,6 +2217,1397 @@
         runLiveActualUpdate();
       }
     })();
+  </script>
+
+  <script>
+
+    (() => {
+      const PINNED_KEY = "shipment_extractor_pinned_key_v1";
+
+      const StorageSafe = {
+        get(k) {
+          try { const v = localStorage.getItem(k); if (v !== null) return v; } catch {}
+          try { const v = sessionStorage.getItem(k); if (v !== null) return v; } catch {}
+          return window.__APP_MEM_STORE?.[k] ?? null;
+        },
+        set(k, v) {
+          try { localStorage.setItem(k, v); } catch {}
+          try { sessionStorage.setItem(k, v); } catch {}
+          window.__APP_MEM_STORE = window.__APP_MEM_STORE || {};
+          window.__APP_MEM_STORE[k] = v;
+        },
+        remove(k) {
+          try { localStorage.removeItem(k); } catch {}
+          try { sessionStorage.removeItem(k); } catch {}
+          if (window.__APP_MEM_STORE) delete window.__APP_MEM_STORE[k];
+        }
+      };
+
+      const THEME_KEY = "shipment_extractor_theme_v1";
+      function applyTheme(theme) {
+        const mode = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", mode);
+        try { localStorage.setItem(THEME_KEY, mode); } catch {}
+        const btn = $("themeToggleBtn");
+        if (btn) btn.textContent = mode === "dark" ? "وضع فاتح" : "وضع داكن";
+      }
+      applyTheme(localStorage.getItem(THEME_KEY) || "light");
+      document.addEventListener("click", (e) => {
+        const tBtn = e.target.closest("#themeToggleBtn");
+        if (tBtn) {
+          const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          applyTheme(cur === "dark" ? "light" : "dark");
+          if (typeof renderFinal === "function") renderFinal();
+          return;
+        }
+        const tabBtn = e.target.closest(".tab-btn");
+        if (tabBtn && tabBtn.dataset.tab) {
+          openTab(tabBtn.dataset.tab);
+          if (typeof saveState === "function") saveState(true);
+        }
+      });
+      const STATE_KEY = "shipment_extractor_saved_state_v1";
+      const MODEL = "gemini-3.5-flash-lite";
+      const BATCH_SIZE = 3;
+      const MAX_DIM = 900;
+      const QUALITY = 0.65;
+
+      const $ = (id) => document.getElementById(id);
+      const apiKeyInput = $("apiKeyInput");
+      const pinKeyBtn = $("pinKeyBtn");
+      const keyStatus = $("keyStatus");
+      const reportDate = $("reportDate");
+      const errorBox = $("errorBox");
+      const noteBox = $("noteBox");
+      if (reportDate && !reportDate.value) {
+        reportDate.value = new Date().toISOString().slice(0, 10);
+      }
+
+      let fmFiles = [];
+      let fmRowsByFile = [];
+      let fmRows = [];
+      let failedIndices = [];
+      let activeJob = null;
+      let actualFiles = [];
+      let actualRows = [];
+      let actualExceptions = [];
+      let actualCourierCount = 0;
+      let dash1Rows = [];
+      let dash2Rows = [];
+      let saveTimer = null;
+
+      const isBlobLike = (f) =>
+        typeof Blob !== "undefined" && (f instanceof Blob || (f && typeof f.arrayBuffer === "function"));
+
+      const isImageFile = (f) =>
+        isBlobLike(f) &&
+        (/^image\//i.test(f.type || "") || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name || ""));
+
+      const safeCreateObjectUrl = (f) => {
+        if (!isBlobLike(f)) return "";
+        try {
+          return URL.createObjectURL(f);
+        } catch {
+          return "";
+        }
+      };
+
+      const esc = (s) =>
+        String(s ?? "").replace(/[&<>"']/g, (c) =>
+          ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+        );
+
+      const setPill = (id, state, text) => {
+        const el = $(id);
+        if (!el) return;
+        el.className = `pill ${state}`;
+        el.textContent = text;
+      };
+
+      window.addEventListener("error", (ev) => {
+        const box = document.getElementById("errorBox");
+        if (box) {
+          box.textContent = "خطأ في الصفحة: " + (ev.message || "Unknown error");
+          box.style.display = "block";
+        }
+      });
+      const showError = (msg) => {
+        if (!errorBox) return;
+        errorBox.textContent = msg;
+        errorBox.style.display = "block";
+        if (noteBox) noteBox.style.display = "none";
+      };
+
+      const showNote = (msg) => {
+        if (!noteBox) return;
+        noteBox.textContent = msg;
+        noteBox.style.display = "block";
+        if (errorBox) errorBox.style.display = "none";
+      };
+
+      const clearMsg = () => {
+        if (errorBox) errorBox.style.display = "none";
+        if (noteBox) noteBox.style.display = "none";
+      };
+
+      const readPinnedKey = () => StorageSafe.get(PINNED_KEY) || "";
+      const getApiKey = () => (apiKeyInput?.value || readPinnedKey() || "").trim();
+
+      function updateKeyStatus() {
+        if (!pinKeyBtn || !keyStatus) return;
+        const pinned = (readPinnedKey() || "").trim();
+        pinKeyBtn.className = pinned ? "btn btn-ok" : "btn btn-primary";
+        pinKeyBtn.textContent = pinned ? "مثبّت ✓" : "تثبيت المفتاح";
+        keyStatus.textContent = pinned
+          ? `المفتاح مثبّت (${pinned.slice(0, 6)}••••${pinned.slice(-4)}) • ${MODEL}`
+          : `الصق مفتاح Gemini API (AIza...) واضغط تثبيت. • ${MODEL}`;
+      }
+
+      const savedKey = readPinnedKey();
+      if (apiKeyInput && savedKey) apiKeyInput.value = savedKey;
+      updateKeyStatus();
+
+      if ($("toggleKeyVisBtn") && apiKeyInput) {
+        $("toggleKeyVisBtn").onclick = () => {
+          const hidden = apiKeyInput.type === "password";
+          apiKeyInput.type = hidden ? "text" : "password";
+          $("toggleKeyVisBtn").textContent = hidden ? "إخفاء" : "إظهار";
+        };
+      }
+
+      function handlePinKey(e) {
+        if (e) e.preventDefault();
+        clearMsg();
+        const inp = document.getElementById("apiKeyInput");
+        const k = (inp ? inp.value : "").trim();
+        if (!k) {
+          showError("اكتب المفتاح أولاً.");
+          return;
+        }
+        StorageSafe.set(PINNED_KEY, k);
+        updateKeyStatus();
+        showNote("تم تثبيت المفتاح.");
+      }
+      if (pinKeyBtn && apiKeyInput) {
+        pinKeyBtn.onclick = handlePinKey;
+        pinKeyBtn.addEventListener("click", handlePinKey);
+      }
+
+      if ($("clearKeyBtn")) {
+        $("clearKeyBtn").onclick = () => {
+          clearMsg();
+          StorageSafe.remove(PINNED_KEY);
+          if (apiKeyInput) apiKeyInput.value = "";
+          updateKeyStatus();
+          showNote("تم مسح المفتاح.");
+        };
+      }
+
+      function openTab(id) {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === id));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === id));
+      }
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.onclick = () => {
+          openTab(b.dataset.tab);
+          saveState(true);
+        };
+      });
+      if ($("goTab2Btn")) $("goTab2Btn").onclick = () => openTab("tab2");
+
+      function updateRetryBtn() {
+        const btn = $("fmRetryFailedBtn");
+        if (!btn) return;
+        btn.textContent = `إعادة محاولة الفاشلة (${failedIndices.length})`;
+        btn.disabled = failedIndices.length === 0;
+      }
+
+      function saveState(immediate = false) {
+        const write = () => {
+          try {
+            localStorage.setItem(
+              STATE_KEY,
+              JSON.stringify({
+                reportDate: reportDate?.value || "",
+                activeTab: document.querySelector(".tab-btn.active")?.dataset.tab || "tab1",
+                autoExtract: !!$("fmAutoExtract")?.checked,
+                courierArabicPaste: $("courierArabicPaste")?.value || "",
+                actualPaste: $("actualPaste")?.value || "",
+                fmRows,
+                failedIndices,
+                actualRows,
+                actualExceptions,
+                actualCourierCount,
+                dash1Rows,
+                dash2Rows
+              })
+            );
+          } catch {}
+        };
+        clearTimeout(saveTimer);
+        immediate ? write() : (saveTimer = setTimeout(write, 250));
+      }
+
+      function loadState() {
+        try {
+          const s = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+          if (!s) return;
+          if (s.reportDate && reportDate) reportDate.value = s.reportDate;
+          if (typeof s.autoExtract === "boolean" && $("fmAutoExtract")) $("fmAutoExtract").checked = s.autoExtract;
+          if (typeof s.courierArabicPaste === "string" && $("courierArabicPaste")) {
+            $("courierArabicPaste").value = s.courierArabicPaste;
+          }
+          if (typeof s.actualPaste === "string" && $("actualPaste")) $("actualPaste").value = s.actualPaste;
+          fmRows = Array.isArray(s.fmRows) ? s.fmRows : [];
+          failedIndices = Array.isArray(s.failedIndices) ? s.failedIndices.filter((n) => Number.isInteger(n) && n >= 0) : [];
+          actualRows = Array.isArray(s.actualRows) ? s.actualRows : [];
+          actualExceptions = Array.isArray(s.actualExceptions) ? s.actualExceptions : [];
+          actualCourierCount = Number(s.actualCourierCount) || 0;
+          dash1Rows = Array.isArray(s.dash1Rows) ? s.dash1Rows : [];
+          dash2Rows = Array.isArray(s.dash2Rows) ? s.dash2Rows : [];
+          updateRetryBtn();
+          renderFm();
+          renderActual();
+          renderFinal();
+          if (s.activeTab) openTab(s.activeTab);
+        } catch {}
+      }
+
+      window.addEventListener("beforeunload", () => saveState(true));
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") saveState(true);
+      });
+
+      if ($("clearSavedDataBtn")) {
+        $("clearSavedDataBtn").onclick = () => {
+          localStorage.removeItem(STATE_KEY);
+          localStorage.removeItem("shipment_extractor_ai_aliases_v1");
+          aiAliases = {};
+          localStorage.removeItem("shipment_extractor_route_overrides_v1");
+          routeOverrides = {};
+          fmHashes.clear();
+          actualHashes.clear();
+          queuedFm.clear();
+          fmFiles = [];
+          fmRowsByFile = [];
+          fmRows = [];
+          failedIndices = [];
+          actualRows = [];
+          actualExceptions = [];
+          actualCourierCount = 0;
+          dash1Rows = [];
+          dash2Rows = [];
+          if ($("courierArabicPaste")) $("courierArabicPaste").value = "";
+          if ($("actualPaste")) $("actualPaste").value = "";
+          if ($("fmThumbs")) $("fmThumbs").innerHTML = "";
+          if ($("actFilesInfo")) $("actFilesInfo").textContent = "";
+          if ($("fmCount")) $("fmCount").textContent = "0 صورة";
+          updateRetryBtn();
+          setPill("fmUploadStatus", "waiting", "Waiting");
+          setPill("fmDashStatus", "waiting", "Waiting");
+          renderFm();
+          renderActual();
+          renderFinal();
+          showNote("تم مسح الداتا المحفوظة.");
+        };
+      }
+
+      function bindUploadZone(pickId, inputId, dropId, onFiles) {
+        const pick = $(pickId);
+        const input = $(inputId);
+        const drop = $(dropId);
+        if (pick && input) {
+          input.style.display = "none";
+          const triggerPick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            try { input.value = ""; } catch {}
+            if (typeof input.showPicker === "function") {
+              try { input.showPicker(); return; } catch {}
+            }
+            input.click();
+          };
+          pick.onclick = triggerPick;
+          pick.addEventListener("click", triggerPick);
+          input.addEventListener("change", (e) => {
+            const files = Array.from(e.target.files || []);
+            try { e.target.value = ""; } catch {}
+            if (files.length) onFiles(files);
+          });
+        }
+        if (drop) {
+          ["dragenter", "dragover"].forEach((ev) =>
+            drop.addEventListener(ev, (e) => {
+              e.preventDefault();
+              drop.classList.add("dragover");
+            })
+          );
+          ["dragleave", "drop"].forEach((ev) =>
+            drop.addEventListener(ev, (e) => {
+              e.preventDefault();
+              drop.classList.remove("dragover");
+            })
+          );
+          drop.ondrop = (e) => {
+            e.preventDefault();
+            const files = Array.from(e.dataTransfer?.files || []);
+            if (files.length) onFiles(files);
+          };
+        }
+      }
+
+      // ===== Duplicate protection: every image is processed once =====
+      const fmHashes = new Set();
+      const actualHashes = new Set();
+      const queuedFm = new Set();
+
+      async function fileHash(file) {
+        try {
+          const buf = await file.arrayBuffer();
+          if (window.crypto?.subtle) {
+            const h = await crypto.subtle.digest("SHA-256", buf);
+            return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+          }
+          let h = 2166136261;
+          const u = new Uint8Array(buf);
+          for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619); }
+          return `${(h >>> 0).toString(16)}-${u.length}`;
+        } catch {
+          return `${file.name}|${file.size}|${file.lastModified}`;
+        }
+      }
+
+      async function dropDuplicates(files, seen) {
+        const fresh = [];
+        let dup = 0;
+        for (const f of files) {
+          const h = await fileHash(f);
+          if (seen.has(h)) { dup++; continue; }
+          seen.add(h);
+          fresh.push(f);
+        }
+        return { fresh, dup };
+      }
+
+      async function addFmFiles(list) {
+        const picked = Array.from(list || []).filter(isImageFile);
+        if (!picked.length) return showError("الملف المختار مش صورة مدعومة.");
+        const { fresh: imgs, dup } = await dropDuplicates(picked, fmHashes);
+        if (!imgs.length) return showNote(`كل الصور دي مكررة ومرفوعة قبل كده (${dup}) — اتجاهلت.`);
+        const start = fmFiles.length;
+        fmFiles.push(...imgs);
+        fmRowsByFile.push(...new Array(imgs.length).fill(null));
+        if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة`;
+        setPill("fmUploadStatus", "waiting", "Ready");
+
+        const thumbs = $("fmThumbs");
+        if (thumbs) {
+          const frag = document.createDocumentFragment();
+          imgs.forEach((f) => {
+            const url = safeCreateObjectUrl(f);
+            if (!url) return;
+            const d = document.createElement("div");
+            d.className = "thumb";
+            const img = document.createElement("img");
+            img.src = url;
+            img.onload = () => URL.revokeObjectURL(url);
+            img.onerror = () => URL.revokeObjectURL(url);
+            d.appendChild(img);
+            frag.appendChild(d);
+          });
+          thumbs.appendChild(frag);
+        }
+
+        if ($("fmAutoExtract")?.checked) {
+          extractIndices(imgs.map((_, i) => start + i));
+        }
+        if (dup) showNote(`تم تجاهل ${dup} صورة مكررة. هيتعالج ${imgs.length} صورة جديدة بس.`);
+      }
+
+      bindUploadZone("fmPickBtn", "fmFileInput", "fmDropzone", addFmFiles);
+
+      async function addActualFiles(list) {
+        const picked = Array.from(list || []).filter(isImageFile);
+        if (!picked.length) return showError("الملف المختار مش صورة مدعومة.");
+        const { fresh: imgs, dup } = await dropDuplicates(picked, actualHashes);
+        if (!imgs.length) return showNote(`كل الصور دي مكررة ومرفوعة قبل كده (${dup}) — اتجاهلت.`);
+        actualFiles.push(...imgs);
+        if ($("actFilesInfo")) {
+          $("actFilesInfo").textContent = actualFiles.map((f) => f.name).join(" ، ");
+        }
+        setPill("courierStatus", "waiting", "Ready");
+        extractActualFromImages(imgs);
+      }
+
+      async function extractActualFromImages(imgs) {
+        const validImgs = (imgs || []).filter(isImageFile);
+        if (!validImgs.length) return;
+        clearMsg();
+        setPill("courierStatus", "working", "Working");
+        setPill("actDashStatus", "working", "Working");
+        try {
+          const parts = [
+            {
+              text: 'Extract seller actual counts from these sheet/pivot images. Return ONLY JSON array: [{"sellerName":"","actual":0}].'
+            }
+          ];
+          for (const file of validImgs) {
+            parts.push({ inlineData: await readImageBase64(file) });
+          }
+          const parsed = await callGemini(parts);
+          const lines = (Array.isArray(parsed) ? parsed : [])
+            .map((r) => {
+              const name = String(r?.sellerName ?? r?.seller ?? "").trim();
+              const qty = Number(r?.actual ?? r?.count ?? 0) || 0;
+              return name ? `${name}\t${qty}` : "";
+            })
+            .filter(Boolean);
+
+          if ($("actualPaste")) {
+            $("actualPaste").value = [$("actualPaste").value, ...lines].filter(Boolean).join("\n");
+          }
+          parseActual();
+          saveState(true);
+          setPill("courierStatus", "done", "Done");
+          setPill("sheetBoxBadge", "done", "Done");
+          showNote(`تم استخراج ${lines.length} صف في الداتا الفعلية.`);
+        } catch (err) {
+          setPill("courierStatus", "error", "Failed");
+          setPill("actDashStatus", "error", "Error");
+          showError(err?.message || "فشل استخراج صور الداتا الفعلية.");
+        }
+      }
+
+      bindUploadZone("actPickBtn", "actFileInput", "actDropzone", async (files) => {
+        if (!files.length) return;
+        const imgs = files.filter(isImageFile);
+        if (imgs.length) addActualFiles(imgs);
+
+        const texts = files.filter((f) => /\.(csv|tsv|txt)$/i.test(f.name || ""));
+        if (texts.length && $("actualPaste")) {
+          const chunks = await Promise.all(texts.map((f) => f.text()));
+          $("actualPaste").value = [$("actualPaste").value, ...chunks].filter(Boolean).join("\n");
+          if ($("actFilesInfo")) {
+            const names = [...actualFiles.map((f) => f.name), ...texts.map((f) => f.name)];
+            $("actFilesInfo").textContent = names.join(" ، ");
+          }
+          parseActual();
+          saveState(true);
+        }
+      });
+
+      function readImageBase64(file) {
+        return new Promise((resolve, reject) => {
+          const url = safeCreateObjectUrl(file);
+          if (!url) return reject(new Error("ملف صورة غير صالح (ليس Blob/File)"));
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            const ratio = Math.min(1, MAX_DIM / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round((img.width || 1) * ratio));
+            canvas.height = Math.max(1, Math.round((img.height || 1) * ratio));
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
+            resolve({ mimeType: mime, data: canvas.toDataURL(mime, QUALITY).split(",")[1] });
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("تعذر قراءة الصورة"));
+          };
+          img.src = url;
+        });
+      }
+
+      function parseJsonLoose(raw) {
+        const cleaned = String(raw || "").replace(/```json|```/g, "").trim();
+        try {
+          return JSON.parse(cleaned);
+        } catch {
+          const m = cleaned.match(/(\[[\s\S]*\]|\{[\s\S]*\})/);
+          if (!m) throw new Error("رد Gemini ليس JSON صالحاً.");
+          return JSON.parse(m[1]);
+        }
+      }
+
+      async function callGemini(parts) {
+        const key = getApiKey();
+        if (!key) throw new Error("ثبّت مفتاح Gemini API أولاً.");
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: { temperature: 0, responseMimeType: "application/json" }
+            })
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        return parseJsonLoose(data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]");
+      }
+
+      // Normalize route/VPU names (e.g. Arabic report title -> "VPU Nozha")
+      const normalizeRoute = (r) => {
+        const t = String(r ?? "").trim();
+        if (/نزه|nozha|nozah|nuzha/i.test(t)) return "VPU Nozha";
+        return t;
+      };
+
+      function rebuildFm() {
+        const map = new Map();
+        const add = (item) => {
+          const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
+          const route = normalizeRoute(String(item?.route ?? item?.zone ?? "").trim().slice(0, 60));
+          const shipmentCount = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
+          if (!sellerName && !shipmentCount) return;
+          const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}`;
+          const prev = map.get(k);
+          if (prev) prev.shipmentCount += shipmentCount;
+          else map.set(k, { sellerName, route, shipmentCount });
+        };
+        if (!fmRowsByFile.length) fmRows.forEach(add);
+        fmRowsByFile.forEach((list) => Array.isArray(list) && list.forEach(add));
+        fmRows = Array.from(map.values());
+        renderFm();
+        saveState();
+      }
+
+      const fmToTsv = () =>
+        ["Seller Name\tRoute\tShipment Count", ...fmRows.map((r) => `${r.sellerName}\t${r.route}\t${r.shipmentCount}`)].join("\n");
+
+      function renderFm() {
+        const tbody = $("fmTableBody");
+        let sum = 0;
+        const routes = new Set();
+        if (tbody) {
+          tbody.innerHTML = fmRows.length
+            ? fmRows
+                .map((r) => {
+                  sum += Number(r.shipmentCount || 0);
+                  if (r.route) routes.add(r.route);
+                  return `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.route)}</td><td>${esc(r.shipmentCount)}</td></tr>`;
+                })
+                .join("")
+            : `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>`;
+        }
+        if ($("fmRowsCount")) $("fmRowsCount").textContent = String(fmRows.length);
+        if ($("fmSumCount")) $("fmSumCount").textContent = String(sum);
+        if ($("fmRoutesCount")) $("fmRoutesCount").textContent = String(routes.size);
+        if ($("fmTextView")) $("fmTextView").textContent = fmToTsv();
+      }
+
+      async function extractIndices(indices) {
+        const inRange = (indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < fmFiles.length);
+        if (!inRange.length) return showError("لا توجد صور صالحة للاستخراج (أعد رفع الصور بعد Refresh).");
+        // an image that was already extracted, or is already waiting in the queue, is never sent again
+        const validIndices = [...new Set(inRange)].filter((i) => fmRowsByFile[i] == null && !queuedFm.has(i));
+        if (!validIndices.length) return showNote("كل الصور اتعالجت قبل كده، مفيش حاجة جديدة للاستخراج.");
+        validIndices.forEach((i) => queuedFm.add(i));
+        if (activeJob) {
+          activeJob.queue.push(...validIndices);
+          activeJob.total += validIndices.length;
+          return;
+        }
+        clearMsg();
+        activeJob = { queue: [...validIndices], errors: [], done: 0, total: validIndices.length };
+        if ($("fmExtractBtn")) $("fmExtractBtn").disabled = true;
+        if ($("fmRetryFailedBtn")) $("fmRetryFailedBtn").disabled = true;
+        setPill("fmUploadStatus", "working", "Working");
+        setPill("fmDashStatus", "working", "Working");
+
+        const nextFailed = new Set(failedIndices.filter((i) => !validIndices.includes(i) && i < fmFiles.length));
+        const prompt =
+          'Extract FM rows from EACH image in order. ' +
+          'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
+          'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
+          'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
+
+        while (activeJob.queue.length) {
+          const batch = activeJob.queue.splice(0, BATCH_SIZE);
+          const parts = [{ text: prompt }];
+          const valid = [];
+          for (const idx of batch) {
+            try {
+              const img = await readImageBase64(fmFiles[idx]);
+              parts.push({ inlineData: img });
+              valid.push(idx);
+            } catch (e) {
+              nextFailed.add(idx);
+              activeJob.errors.push(`${fmFiles[idx]?.name || idx}: ${e.message}`);
+              activeJob.done++;
+            }
+          }
+          if (!valid.length) { batch.forEach((i) => queuedFm.delete(i)); continue; }
+          try {
+            const parsed = await callGemini(parts);
+            if (Array.isArray(parsed) && parsed.length === valid.length && Array.isArray(parsed[0])) {
+              valid.forEach((idx, i) => {
+                fmRowsByFile[idx] = parsed[i] || [];
+                nextFailed.delete(idx);
+              });
+            } else if (valid.length === 1) {
+              fmRowsByFile[valid[0]] = Array.isArray(parsed) ? parsed : [];
+              nextFailed.delete(valid[0]);
+            } else {
+              valid.forEach((idx) => nextFailed.add(idx));
+              activeJob.errors.push("تنسيق رد Gemini غير مطابق.");
+            }
+            rebuildFm();
+          } catch (e) {
+            valid.forEach((idx) => nextFailed.add(idx));
+            activeJob.errors.push(e.message || "فشل الاستخراج");
+          } finally {
+            batch.forEach((i) => queuedFm.delete(i));
+            activeJob.done += valid.length;
+            if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة (${activeJob.done}/${activeJob.total})`;
+          }
+        }
+
+        failedIndices = Array.from(nextFailed);
+        updateRetryBtn();
+        rebuildFm();
+        saveState(true);
+        if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة`;
+        if ($("fmExtractBtn")) $("fmExtractBtn").disabled = false;
+        setPill("fmUploadStatus", activeJob.errors.length ? "error" : "done", activeJob.errors.length ? "Failed" : "Done");
+        setPill("fmDashStatus", fmRows.length ? "done" : "error", fmRows.length ? "Done" : "Error");
+        activeJob.errors.length ? showError(activeJob.errors.join("\n")) : showNote(`تم استخراج ${fmRows.length} صف.`);
+        activeJob = null;
+      }
+
+      if ($("fmExtractBtn")) $("fmExtractBtn").onclick = () => extractIndices(fmFiles.map((_, i) => i));
+      if ($("fmRetryFailedBtn")) {
+        $("fmRetryFailedBtn").onclick = () => {
+          const valid = failedIndices.filter((i) => Number.isInteger(i) && i >= 0 && i < fmFiles.length);
+          if (!valid.length) {
+            failedIndices = [];
+            updateRetryBtn();
+            return showError("الصور القديمة غير موجودة في الذاكرة بعد Refresh؛ ارفعها من جديد.");
+          }
+          extractIndices(valid);
+        };
+      }
+      if ($("toggleFmTextBtn")) {
+        $("toggleFmTextBtn").onclick = () => {
+          const el = $("fmTextView");
+          if (el) el.style.display = el.style.display === "block" ? "none" : "block";
+        };
+      }
+      if ($("fmClearBtn")) {
+        $("fmClearBtn").onclick = () => {
+          fmFiles = [];
+          fmRowsByFile = [];
+          fmRows = [];
+          failedIndices = [];
+          fmHashes.clear();
+          queuedFm.clear();
+          if ($("fmThumbs")) $("fmThumbs").innerHTML = "";
+          if ($("fmCount")) $("fmCount").textContent = "0 صورة";
+          updateRetryBtn();
+          renderFm();
+          saveState(true);
+          clearMsg();
+        };
+      }
+
+      // Canonical seller name -> accepted Arabic/English spellings.
+      const SELLER_ALIASES = {
+        Agyad: ["Agyad", "أجياد", "اجياد"],
+        Alsafeer: ["Alsafeer", "Al Safeer", "السفير"],
+        Alsalam: ["Alsalam", "Al Salam", "السلام"],
+        Decathlon: ["Decathlon", "ديكاثلون", "ديكاتلون"],
+        ElRawda: ["ElRawda", "El Rawda", "Al Rawda", "الروضة", "الروضه"],
+        "LC Waikiki": ["LC Waikiki", "LCWaikiki", "LC وايكيكي", "إل سي وايكيكي", "ال سي وايكيكي", "السي وايكيكي", "ال سي واكيكي"],
+        oscar: ["oscar", "أوسكار", "اوسكار", "اوسكر"],
+        Paric: ["Paric", "باريك"],
+        "R&D": ["R&D", "R and D", "R D", "RD", "آر أند دي", "ار اند دي", "ار دي"]
+      };
+
+      // AI-learned aliases: cleaned name -> cleaned canonical name (persisted)
+      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v1";
+      let aiAliases = {};
+      try { aiAliases = JSON.parse(localStorage.getItem(AI_ALIAS_KEY) || "{}") || {}; } catch { aiAliases = {}; }
+
+      // Route chosen manually for "Extra" sellers: normalized seller key -> route text
+      const ROUTE_OVR_KEY = "shipment_extractor_route_overrides_v1";
+      let routeOverrides = {};
+      try { routeOverrides = JSON.parse(localStorage.getItem(ROUTE_OVR_KEY) || "{}") || {}; } catch { routeOverrides = {}; }
+      const persistRoutes = () => { try { localStorage.setItem(ROUTE_OVR_KEY, JSON.stringify(routeOverrides)); } catch {} };
+
+      const cleanName = (value) => String(value ?? "")
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ى/g, "ي")
+        .replace(/ة/g, "ه")
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      function baseKey(name) {
+        const key = cleanName(name);
+        if (!key) return "";
+        for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
+          if (aliases.some((alias) => cleanName(alias) === key)) return cleanName(canonical);
+        }
+        return key;
+      }
+
+      function normalizeSeller(name) {
+        const base = baseKey(name);
+        return aiAliases[base] || base;
+      }
+
+      const actualExceptionPatterns = [
+        ["إجازة", /إجازة|اجازة|\b(?:vacation|leave|off)\b/i],
+        ["مش جاهز", /مش\s+جاهز|غير\s+جاهز|\b(?:not\s+ready|pending)\b/i],
+        ["مرتجع", /مرتجع|\b(?:return|rtn)\b/i],
+        ["تأجيل", /تأجيل|تاجيل|\b(?:postpone|delay)\b/i]
+      ];
+
+      function normalizeActualLine(line) {
+        return String(line || "")
+          .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+          .replace(/[أإآ]/g, "ا")
+          .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+          .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+      }
+
+      function classifyException(line) {
+        const text = normalizeActualLine(line);
+        const match = actualExceptionPatterns.find(([, pattern]) => pattern.test(text));
+        return match ? match[0] : null;
+      }
+
+      function actualExceptionSeller(line) {
+        let text = normalizeActualLine(line);
+        actualExceptionPatterns.forEach(([, pattern]) => {
+          text = text.replace(new RegExp(pattern.source, "gi"), " ");
+        });
+        return text
+          .replace(/تم\s+استلام\s*/g, " ")
+          .replace(/\b\d+\b/g, " ")
+          .replace(/(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنة|شحنه)|\borders?\b/gi, " ")
+          .replace(/^[\s:,;\t\-–—]+|[\s:,;\t\-–—]+$/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function parseActualQuantityLine(line) {
+        const t = normalizeActualLine(line).trim();
+        if (!t) return null;
+        const received = t.match(/^(?:تم\s+)?(?:استلام)\s+(\d+)\s*(?:(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنة|شحنه)\s+|orders?\s+)?(.+)$/i);
+        if (received) return { sellerName: received[2].trim(), qty: Number(received[1]) };
+
+        const compactReceived = t.match(/^(\d+)\s*(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنه|orders?)\s+(.+)$/i);
+        if (compactReceived) return { sellerName: compactReceived[2].trim(), qty: Number(compactReceived[1]) };
+
+        const named = t.match(/^(.+?)[\s:：\-–—]+(\d+)$/);
+        if (named) {
+          const sellerName = named[1].replace(/^[\s:：\-–—]+|[\s:：\-–—]+$/g, "").trim();
+          if (sellerName) return { sellerName, qty: Number(named[2]) };
+        }
+        return null;
+      }
+
+      function parseActual() {
+        const map = new Map();
+        actualExceptions = [];
+        actualCourierCount = 0;
+        let sheetEntriesCount = 0;
+
+        const add = (seller, qty, source) => {
+          const sellerName = String(seller || "").trim();
+          const actual = Number(qty);
+          if (!sellerName || !Number.isFinite(actual)) return false;
+          const k = normalizeSeller(sellerName) || sellerName.toLowerCase();
+          const existing = map.get(k);
+          if (existing) existing.actual += actual;
+          else map.set(k, { sellerName, actual, source });
+          return true;
+        };
+
+        const collectException = (line, source) => {
+          const status = classifyException(line);
+          if (!status) return false;
+          actualExceptions.push({
+            sellerName: actualExceptionSeller(line),
+            status,
+            source,
+            rawLine: line
+          });
+          return true;
+        };
+
+        ($("courierArabicPaste")?.value || "").split(/\r?\n/).forEach((line) => {
+          if (!line.trim() || collectException(line, "Courier")) return;
+          const parsed = parseActualQuantityLine(line);
+          if (parsed && add(parsed.sellerName, parsed.qty, "Courier")) actualCourierCount++;
+        });
+
+        ($("actualPaste")?.value || "").split(/\r?\n/).forEach((line) => {
+          if (!line.trim() || collectException(line, "Sheet")) return;
+          const t = normalizeActualLine(line).trim();
+          const cols = t.split(/\t|,|;/).map((x) => x.trim());
+          const qtyText = cols[cols.length - 1] || "";
+          const qty = Number(qtyText);
+          let added = false;
+          if (cols.length >= 2 && qtyText !== "" && Number.isFinite(qty)) {
+            added = add(cols.slice(0, -1).join(" "), qty, "Sheet");
+          } else {
+            const parsed = parseActualQuantityLine(t);
+            if (parsed) added = add(parsed.sellerName, parsed.qty, "Sheet");
+          }
+          if (added) sheetEntriesCount++;
+        });
+
+        actualRows = Array.from(map.values());
+        renderActual(sheetEntriesCount);
+        saveState();
+      }
+
+      function renderActual(sheetEntriesCount) {
+        const tbody = $("actTableBody");
+        const total = actualRows.reduce((sum, r) => sum + Number(r.actual || 0), 0);
+        if (tbody) {
+          tbody.innerHTML = actualRows.length
+            ? actualRows
+                .map((r) => `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.actual)}</td><td>${esc(r.source)}</td></tr>`)
+                .join("")
+            : `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr>`;
+        }
+        const exceptionsBody = $("actExceptionsBody");
+        if (exceptionsBody) {
+          exceptionsBody.innerHTML = actualExceptions.length
+            ? actualExceptions
+                .map((r) => `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`)
+                .join("")
+            : `<tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr>`;
+        }
+        if ($("actCourierCount")) $("actCourierCount").textContent = String(actualCourierCount);
+        if ($("actIgnoredReturns")) {
+          $("actIgnoredReturns").textContent = String(actualExceptions.filter((r) => r.status === "مرتجع").length);
+        }
+        if ($("actExceptionsCount")) $("actExceptionsCount").textContent = String(actualExceptions.length);
+        if ($("actTotalQty")) $("actTotalQty").textContent = String(total);
+        setPill("actDashStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
+        const hasCourierActivity = actualCourierCount > 0 || actualExceptions.some((r) => r.source === "Courier");
+        setPill("courierBoxBadge", hasCourierActivity ? "done" : "waiting", hasCourierActivity ? "done" : "waiting");
+
+        const knownSheetCount = Number.isInteger(sheetEntriesCount)
+          ? sheetEntriesCount
+          : actualRows.filter((r) => r.source === "Sheet").length;
+        setPill("sheetBoxBadge", knownSheetCount > 0 ? "done" : "waiting", knownSheetCount > 0 ? "Done" : "Waiting");
+      }
+
+      if ($("parseActualBtn")) {
+        $("parseActualBtn").onclick = () => {
+          parseActual();
+          saveState(true);
+          showNote(`تم تحليل ${actualRows.length} صف.`);
+        };
+      }
+      if ($("actClearBtn")) {
+        $("actClearBtn").onclick = () => {
+          if ($("courierArabicPaste")) $("courierArabicPaste").value = "";
+          if ($("actualPaste")) $("actualPaste").value = "";
+          actualRows = [];
+          actualExceptions = [];
+          actualCourierCount = 0;
+          renderActual();
+          saveState(true);
+        };
+      }
+
+      const EXC_REASON = { "مش جاهز": "Seller Not Ready", "إجازة": "Seller On Leave", "تأجيل": "Postponed" };
+      // yyyy-mm-dd -> M/D/YYYY (same as the Google Sheet)
+      function fmtDate(v) {
+        const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        return m ? `${Number(m[2])}/${Number(m[3])}/${m[1]}` : String(v || "");
+      }
+
+      function reconcile(options = {}) {
+        const shouldParse = options.parse !== false;
+        const shouldOpenTab = options.openTab !== false;
+        if (shouldParse) parseActual();
+        localFuzzyLink();
+        const dateVal = fmtDate(reportDate?.value || "");
+        const reasonByKey = new Map();
+        actualExceptions.forEach((e) => {
+          const k = normalizeSeller(e.sellerName);
+          if (!k || e.status === "مرتجع" || reasonByKey.has(k)) return;
+          reasonByKey.set(k, EXC_REASON[e.status] || e.status);
+        });
+        const map = new Map();
+        actualRows.forEach((r) => {
+          const key = normalizeSeller(r.sellerName);
+          if (!key) return;
+          const existing = map.get(key);
+          if (existing) existing.actual += Number(r.actual || 0);
+          else map.set(key, { ...r, actual: Number(r.actual || 0) });
+        });
+        const seen = new Set();
+        dash1Rows = [];
+        dash2Rows = [];
+        fmRows.forEach((fm) => {
+          const k = normalizeSeller(fm.sellerName);
+          const m = map.get(k);
+          const act = m ? Number(m.actual || 0) : 0;
+          if (m) seen.add(k);
+          const fmCount = Number(fm.shipmentCount || 0);
+          const collected = act > 0;
+          const row = {
+            date: dateVal,
+            seller: fm.sellerName,
+            fmCount,
+            status: collected ? "Collected" : "Not Collected",
+            reason: collected ? "" : (reasonByKey.get(k) || ""),
+            route: normalizeRoute(fm.route) || "",
+            actual: act,
+            variance: act - fmCount,
+            notCollectedReason: ""
+          };
+          (collected ? dash1Rows : dash2Rows).push(row);
+        });
+        map.forEach((act, key) => {
+          if (!seen.has(key)) {
+            dash1Rows.push({
+              date: dateVal,
+              seller: act.sellerName,
+              fmCount: 0,
+              status: "Collected",
+              reason: "",
+              route: routeOverrides[key] || "Extra",
+              actual: Number(act.actual || 0),
+              variance: Number(act.actual || 0),
+              notCollectedReason: ""
+            });
+          }
+        });
+        renderFinal();
+        saveState(true);
+        if (shouldOpenTab) openTab("tab3");
+      }
+
+      const cleanTsvValue = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
+      const TSV_HEAD = "Date\tSeller Sent By FM\tCount of Shipments\tStatus\tReason\tRoute\tActual Nu Shipments\tVariance\tReason of Not Collected";
+      const rowToCells = (r) => [
+        r.date, r.seller, r.fmCount,
+        r.status || (Number(r.actual) > 0 ? "Collected" : "Not Collected"),
+        r.reason ?? "", r.route, r.actual, r.variance, r.notCollectedReason ?? ""
+      ];
+      const dash1ToTsv = () => [TSV_HEAD, ...dash1Rows.map((r) => rowToCells(r).map(cleanTsvValue).join("\t"))].join("\n");
+      const dash2ToTsv = () => [TSV_HEAD, ...dash2Rows.map((r) => rowToCells(r).map(cleanTsvValue).join("\t"))].join("\n");
+
+      function renderFinal() {
+        let sum = 0;
+        let extra = 0;
+        dash1Rows.forEach((r) => {
+          sum += Number(r.actual || 0);
+          if (!r.fmCount) extra++;
+        });
+        const rowHtml = (r) => {
+          const cells = rowToCells(r);
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          const cls = cells[3] === "Collected"
+            ? (isDark ? "color:#86efac;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.3);" : "color:#1f6b49;background:#e8f5ee;border:1px solid #b7dec9;")
+            : (isDark ? "color:#fca5a5;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.3);" : "color:#991b1b;background:#fef2f2;border:1px solid #fecaca;");
+          return "<tr>" + cells.map((c, i) => i === 3
+            ? `<td><span style="${cls}padding:2px 8px;border-radius:999px;font-weight:700;">${esc(c)}</span></td>`
+            : `<td>${esc(c)}</td>`).join("") + "</tr>";
+        };
+        const emptyRow = '<tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr>';
+        if ($("dash1Body")) $("dash1Body").innerHTML = dash1Rows.length ? dash1Rows.map(rowHtml).join("") : emptyRow;
+        if ($("dash2Body")) $("dash2Body").innerHTML = dash2Rows.length ? dash2Rows.map(rowHtml).join("") : emptyRow;
+        if ($("kpi1Rows")) $("kpi1Rows").textContent = String(dash1Rows.length);
+        if ($("kpi1ActSum")) $("kpi1ActSum").textContent = String(sum);
+        if ($("kpi1Extra")) $("kpi1Extra").textContent = String(extra);
+        if ($("tab3Badge")) $("tab3Badge").textContent = `(${dash1Rows.length + dash2Rows.length})`;
+        setPill("dash1Status", dash1Rows.length ? "done" : "waiting", dash1Rows.length ? "Done" : "Waiting");
+        setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
+        if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
+        if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
+        renderManualLinks();
+      }
+
+      // ===== Seller linking: local fuzzy -> AI (index based) -> manual =====
+      function persistAliases() {
+        try { localStorage.setItem(AI_ALIAS_KEY, JSON.stringify(aiAliases)); } catch {}
+      }
+
+      function findUnmatchedNames() {
+        const actKeys = new Set(actualRows.map((r) => normalizeSeller(r.sellerName)).filter(Boolean));
+        const fmKeys = new Set(fmRows.map((r) => normalizeSeller(r.sellerName)).filter(Boolean));
+        const fm = [...new Set(fmRows.filter((r) => r.sellerName && !actKeys.has(normalizeSeller(r.sellerName))).map((r) => r.sellerName))];
+        const act = [...new Set(actualRows.filter((r) => r.sellerName && !fmKeys.has(normalizeSeller(r.sellerName))).map((r) => r.sellerName))];
+        return { fm, act };
+      }
+
+      // Arabic -> rough Latin consonant skeleton so "كيتشن" ~ "Kitchen", "اجياد" ~ "Agyad"
+      const AR2LAT = {"ا":"a","ب":"b","ت":"t","ث":"s","ج":"g","ح":"h","خ":"k","د":"d","ذ":"z","ر":"r","ز":"z","س":"s","ش":"sh","ص":"s","ض":"d","ط":"t","ظ":"z","ع":"a","غ":"g","ف":"f","ق":"k","ك":"k","ل":"l","م":"m","ن":"n","ه":"h","و":"w","ي":"y","ء":"","ؤ":"w","ئ":"y","ة":"h","ى":"y","ڤ":"f","پ":"b","چ":"sh","گ":"g"};
+      function skeleton(name) {
+        let t = cleanName(name).replace(/[\u0600-\u06FF]/g, (c) => AR2LAT[c] ?? "");
+        t = t.replace(/tch|ch/g, "sh").replace(/ph|v/g, "f").replace(/[ckq]/g, "k").replace(/z/g, "s").replace(/g/g, "j").replace(/p/g, "b")
+             .replace(/x/g, "ks").replace(/[aeiouyw\s]/g, "").replace(/(.)\1+/g, "$1");
+        return t;
+      }
+      const wordSks = (name) => String(name ?? "").split(/\s+/).map((w) => skeleton(w)).filter((w) => w.length >= 1);
+      function lev(a, b) {
+        const m = a.length, n = b.length;
+        if (!m) return n;
+        if (!n) return m;
+        let prev = Array.from({ length: n + 1 }, (_, i) => i);
+        for (let i = 1; i <= m; i++) {
+          const cur = [i];
+          for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+          prev = cur;
+        }
+        return prev[n];
+      }
+      const sim = (a, b) => { const L = Math.max(a.length, b.length); return L ? 1 - lev(a, b) / L : 0; };
+
+      function localFuzzyLink() {
+        const u = findUnmatchedNames();
+        if (!u.fm.length || !u.act.length) return 0;
+        const cand = [];
+        u.act.forEach((bn) => {
+          const sb = skeleton(bn);
+          if (sb.length < 2) return;
+          u.fm.forEach((an) => {
+            const sa = skeleton(an);
+            if (sa.length < 2) return;
+            let sc = 0;
+            if (sa.length >= 3 && sb.length >= 3) {
+              sc = sim(sa, sb);
+              if ((sa.includes(sb) || sb.includes(sa)) && Math.min(sa.length, sb.length) >= 4) sc = Math.max(sc, 0.85);
+            }
+            // whole-word match, e.g. "ديدا" ~ "Dida Store"
+            if (sa === sb || wordSks(an).includes(sb) || wordSks(bn).includes(sa)) sc = Math.max(sc, 0.9);
+            if (sc >= 0.78) cand.push({ an, bn, sc });
+          });
+        });
+        cand.sort((x, y) => y.sc - x.sc);
+        const usedA = new Set(), usedB = new Set();
+        let n = 0;
+        cand.forEach(({ an, bn }) => {
+          if (usedA.has(an) || usedB.has(bn)) return;
+          usedA.add(an); usedB.add(bn);
+          const bk = baseKey(bn), ak = baseKey(an);
+          if (bk && ak && bk !== ak) { aiAliases[bk] = ak; n++; }
+        });
+        if (n) persistAliases();
+        return n;
+      }
+
+      async function aiLinkSellers(u) {
+        const known = Object.values(SELLER_ALIASES).map((x) => x.join(" / "));
+        const A = u.fm.map((n, i) => `${i}: ${n}`).join("\n");
+        const B = u.act.map((n, i) => `${i}: ${n}`).join("\n");
+        const prompt =
+          "You match merchant/seller names for an Egyptian e-commerce logistics company.\n" +
+          "List A = seller names from FM images (usually Arabic).\nList B = seller names from the actual received data / courier messages / sheet (usually English or Arabic).\n" +
+          "The same business is often written differently: Arabic vs English, transliteration (e.g. 'كيتشن هوم' = 'Kitchen Home', 'اجياد' = 'Agyad'), spelling, spacing, brand vs branch.\n" +
+          "For EVERY item in B, find the item in A that is the same business. Be generous with transliterations and translations, but do not match unrelated businesses.\n" +
+          "Known brand spellings (same business per line): " + JSON.stringify(known) + "\n\n" +
+          "List A:\n" + A + "\n\nList B:\n" + B + "\n\n" +
+          'Return ONLY a JSON array using the numbers: [{"b":<number from B>,"a":<number from A>}]. Return [] if none.';
+        const parsed = await callGemini([{ text: prompt }]);
+        const pairs = Array.isArray(parsed) ? parsed : [];
+        let added = 0;
+        pairs.forEach((p) => {
+          const an = u.fm[Number(p?.a)];
+          const bn = u.act[Number(p?.b)];
+          if (an == null || bn == null) return;
+          const bk = baseKey(bn), ak = baseKey(an);
+          if (!bk || !ak || bk === ak) return;
+          aiAliases[bk] = ak;
+          added++;
+        });
+        persistAliases();
+        return added;
+      }
+
+      let smartBusy = false;
+      async function smartReconcile() {
+        if (smartBusy) return;
+        reconcile();
+        let u = findUnmatchedNames();
+        if (!u.fm.length || !u.act.length) return;
+        if (!getApiKey()) {
+          showNote("فيه أسماء مش مربوطة. ثبّت مفتاح Gemini للربط التلقائي، أو اربطها يدوي من الجزء اللي تحت.");
+          return;
+        }
+        smartBusy = true;
+        setPill("dash1Status", "working", "AI matching");
+        try {
+          const n = await aiLinkSellers(u);
+          reconcile({ parse: false, openTab: false });
+          const left = findUnmatchedNames();
+          showNote(
+            `الـ AI ربط ${n} اسم.` +
+            (left.act.length ? `\nلسه مش مربوط (${left.act.length}): ${left.act.join(" ، ")}\nاربطهم يدوي من "ربط الأسماء يدوي" تحت.` : "\nكل الأسماء اتربطت.")
+          );
+        } catch (e) {
+          reconcile({ parse: false, openTab: false });
+          showError("فشل الربط بالـ AI: " + (e?.message || e) + "\nتقدر تربط الأسماء يدوي من الجزء اللي تحت.");
+        } finally {
+          smartBusy = false;
+        }
+      }
+
+      // ===== Panel: choose a Route for "Extra" rows =====
+      let manualExtras = [];
+      function renderManualLinks() {
+        const box = $("manualLinkBox");
+        if (!box) return;
+        manualExtras = [...new Set(dash1Rows.filter((r) => !r.fmCount).map((r) => r.seller))];
+
+        // all available routes (from FM + any custom one already chosen), most used first
+        const routeCount = {};
+        fmRows.forEach((r) => { const rt = normalizeRoute(r.route); if (rt) routeCount[rt] = (routeCount[rt] || 0) + 1; });
+        Object.values(routeOverrides).forEach((rt) => { if (rt && !(rt in routeCount)) routeCount[rt] = 0; });
+        box._routeCount = routeCount;
+        box._routeList = Object.keys(routeCount).sort((x, y) => routeCount[y] - routeCount[x]);
+
+        let html = "";
+        if (manualExtras.length) {
+          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route = Extra). اختار ليها الـ Route (متاح ${box._routeList.length} Route):</p>`;
+          manualExtras.forEach((n, i) => {
+            const cur = routeOverrides[normalizeSeller(n)] || "";
+            html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;">${esc(n)}</strong><span class="muted">Route ←</span>` +
+              `<div class="combo"><input type="text" data-i="${i}" value="${esc(cur)}" placeholder="اختار الـ Route..." autocomplete="off" /><div class="combo-list"></div></div>` +
+              (cur ? `<a href="#" data-clr="${i}" style="color:#991b1b;text-decoration:none;font-weight:700;" title="رجّعه Extra">×</a>` : "") +
+              "</div>";
+          });
+        } else {
+          html += '<p class="muted">لا توجد أسماء Extra.</p>';
+        }
+        const learned = Object.entries(aiAliases);
+        if (learned.length) {
+          html += '<p class="muted" style="margin-top:12px;">روابط الأسماء المحفوظة (اضغط × لحذف رابط غلط):</p><div class="row">' +
+            learned.map(([k, v], i) => `<span class="badge">${esc(k)} ← ${esc(v)} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div>";
+        }
+        box.innerHTML = html;
+      }
+
+      if ($("manualLinkBox")) {
+        const comboBox = $("manualLinkBox");
+        const refresh = () => reconcile({ parse: false, openTab: false });
+        const filterRoutes = (q) => {
+          const all = comboBox._routeList || [];
+          const t = q.trim().toLowerCase();
+          if (!t) return all;
+          const ct = cleanName(q);
+          return all.filter((o) => o.toLowerCase().includes(t) || (ct && cleanName(o).includes(ct)));
+        };
+        const closeCombos = () => comboBox.querySelectorAll(".combo-list").forEach((l) => (l.style.display = "none"));
+        const showCombo = (inp, showAll) => {
+          const list = inp.parentElement.querySelector(".combo-list");
+          const found = filterRoutes(showAll ? "" : inp.value).slice(0, 80);
+          closeCombos();
+          let html = found.map((o) =>
+            `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${(comboBox._routeCount || {})[o] || 0} سيلر</small></div>`).join("");
+          const typed = inp.value.trim();
+          if (!showAll && typed && !found.some((o) => o.toLowerCase() === typed.toLowerCase())) {
+            html += `<div class="combo-item" data-name="${esc(typed)}"><span>➕ استخدم "${esc(typed)}" كـ Route جديد</span></div>`;
+          }
+          list.innerHTML = html || '<div class="combo-empty">مفيش نتائج</div>';
+          list.style.display = "block";
+        };
+        const applyRoute = (inp, route) => {
+          const name = manualExtras[Number(inp.dataset.i)];
+          const key = normalizeSeller(name);
+          if (!key) return;
+          routeOverrides[key] = route;
+          persistRoutes();
+          refresh();
+          showNote(`تم تعيين الـ Route "${route}" للاسم "${name}".`);
+        };
+        comboBox.addEventListener("focusin", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) { inp.select?.(); showCombo(inp, true); } });
+        comboBox.addEventListener("input", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp, false); });
+        comboBox.addEventListener("keydown", (e) => {
+          const inp = e.target.closest("input[data-i]");
+          if (!inp) return;
+          if (e.key === "Escape") closeCombos();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const first = inp.parentElement.querySelector(".combo-item");
+            if (first) applyRoute(inp, first.dataset.name);
+          }
+        });
+        comboBox.addEventListener("mousedown", (e) => {
+          const item = e.target.closest(".combo-item");
+          if (!item) return;
+          e.preventDefault();
+          applyRoute(item.closest(".combo").querySelector("input[data-i]"), item.dataset.name);
+        });
+        document.addEventListener("mousedown", (e) => { if (!e.target.closest(".combo")) closeCombos(); });
+        comboBox.addEventListener("click", (e) => {
+          const clr = e.target.closest("a[data-clr]");
+          const del = e.target.closest("a[data-del]");
+          if (!clr && !del) return;
+          e.preventDefault();
+          if (clr) {
+            const key = normalizeSeller(manualExtras[Number(clr.dataset.clr)]);
+            if (key) { delete routeOverrides[key]; persistRoutes(); refresh(); }
+          } else {
+            const key = Object.keys(aiAliases)[Number(del.dataset.del)];
+            if (key) { delete aiAliases[key]; persistAliases(); refresh(); }
+          }
+        });
+      }
+
+      if ($("runReconcileBtn")) $("runReconcileBtn").onclick = () => smartReconcile();
+      if ($("reconcileBtn")) $("reconcileBtn").onclick = () => smartReconcile();
+
+      // ===== Robust copy =====
+      function legacyCopyNow(text) {
+        const temp = document.createElement("textarea");
+        try {
+          temp.value = String(text ?? "");
+          temp.setAttribute("readonly", "");
+          // Large enough + inside viewport so Chrome copies the full content
+          temp.style.cssText =
+            "position:fixed;top:0;left:0;width:300px;height:200px;opacity:0;pointer-events:none;z-index:-1;";
+          document.body.appendChild(temp);
+          temp.focus({ preventScroll: true });
+          temp.select();
+          temp.setSelectionRange(0, temp.value.length);
+          return document.execCommand("copy") === true;
+        } catch {
+          return false;
+        } finally {
+          temp.remove();
+        }
+      }
+
+      async function copyTextRobust(text) {
+        const str = String(text ?? "");
+
+        // 1) Modern Clipboard API (no size limit, needs secure context + focus)
+        if (navigator.clipboard && window.isSecureContext && document.hasFocus()) {
+          try {
+            await navigator.clipboard.writeText(str);
+            return true;
+          } catch {}
+        }
+
+        // 2) Legacy execCommand
+        if (legacyCopyNow(str)) return true;
+
+        // 3) Copy event handler fallback
+        try {
+          let done = false;
+          const handler = (e) => {
+            e.clipboardData.setData("text/plain", str);
+            e.preventDefault();
+            done = true;
+          };
+          document.addEventListener("copy", handler, { once: true });
+          document.execCommand("copy");
+          document.removeEventListener("copy", handler);
+          if (done) return true;
+        } catch {}
+
+        return false;
+      }
+
+      // Fallback when the browser blocks auto-copy: show the full text, selected, ready for Ctrl+C
+      function selectViewText(viewId) {
+        const el = $(viewId);
+        if (!el) return;
+        el.style.display = "block";
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        el.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      }
+
+      function bindCopy(btnId, getText, getCount, viewId, label) {
+        const btn = $(btnId);
+        if (!btn) return;
+        btn.onclick = async () => {
+          const text = getText(); // built from the full array, not from the visible table
+          const count = getCount();
+          if (!count) return showError("مفيش بيانات للنسخ. اضغط مطابقة الأول.");
+          if ($(viewId)) $(viewId).textContent = text;
+          if (await copyTextRobust(text)) {
+            showNote(`تم نسخ ${label} كاملًا: ${count} صف.`);
+          } else {
+            selectViewText(viewId);
+            showNote(`المتصفح منع النسخ التلقائي. النص كامل (${count} صف) ظاهر ومحدّد، اضغط Ctrl + C.`);
+          }
+        };
+      }
+
+      bindCopy("copyDash1Btn", dash1ToTsv, () => dash1Rows.length, "dash1TextView", "جدول 1");
+      bindCopy("copyDash2Btn", dash2ToTsv, () => dash2Rows.length, "dash2TextView", "جدول 2");
+      bindCopy("fmCopyBtn", fmToTsv, () => fmRows.length, "fmTextView", "جدول FM");
+
+      if ($("toggleDash1TextBtn")) {
+        $("toggleDash1TextBtn").onclick = () => {
+          const el = $("dash1TextView");
+          if (el) el.style.display = el.style.display === "block" ? "none" : "block";
+        };
+      }
+      if ($("toggleDash2TextBtn")) {
+        $("toggleDash2TextBtn").onclick = () => {
+          const el = $("dash2TextView");
+          if (el) el.style.display = el.style.display === "block" ? "none" : "block";
+        };
+      }
+
+      const dl = (name, txt) => {
+        const csv = String(txt || "").split("\n").map((line) =>
+          line.split("\t").map((c) => `"${c.replace(/"/g, '""')}"`).join(",")
+        ).join("\r\n");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
+        a.download = name;
+        a.click();
+      };
+      if ($("downloadCsv1Btn")) $("downloadCsv1Btn").onclick = () => dl("dash1.csv", dash1ToTsv());
+      if ($("downloadCsv2Btn")) $("downloadCsv2Btn").onclick = () => dl("dash2.csv", dash2ToTsv());
+
+      let liveActualTimer = null;
+
+      function runLiveActualUpdate() {
+        clearTimeout(liveActualTimer);
+        liveActualTimer = null;
+        parseActual();
+        // Refresh reconciliation silently: never interrupt typing by changing tabs.
+        reconcile({ parse: false, openTab: false });
+      }
+
+      function scheduleLiveActualUpdate() {
+        clearTimeout(liveActualTimer);
+        liveActualTimer = setTimeout(runLiveActualUpdate, 100);
+      }
+
+      ["courierArabicPaste", "actualPaste"].forEach((id) => {
+        const input = $(id);
+        if (!input) return;
+        input.addEventListener("input", scheduleLiveActualUpdate);
+        input.addEventListener("change", scheduleLiveActualUpdate);
+      });
+
+
+
+      loadState();
+
+      // Saved textarea text must also be parsed after a refresh, even if an older
+      // saved state contains empty actualRows/dash rows.
+      if (($("courierArabicPaste")?.value || "").trim() || ($("actualPaste")?.value || "").trim()) {
+        runLiveActualUpdate();
+      }
+    })();
+  
   </script>
 </body>
 </html>
