@@ -5,6 +5,8 @@
   <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTAiIGZpbGw9IiNiOTQxMGMiLz48cGF0aCBkPSJNMTIgMTNoMTZ2MTZIMTJ6TTEyIDE5aDE2TTIwIDEzdjYiIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Shipment Extractor &amp; Reconciler</title>
+  <!-- ExcelJS from cdnjs. If this CDN is blocked, the Excel button retries from jsDelivr; fully offline use needs a local exceljs.min.js. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <script>
     (() => {
       let theme = "light";
@@ -376,6 +378,13 @@
     </div>
 
     <div id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Excel Report</h2>
+          <button type="button" class="btn btn-primary" id="downloadXlsxBtn">Download Excel (.xlsx)</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <h2>Number Checks</h2>
@@ -1330,6 +1339,23 @@
         return { sellerName, qty: Number(tokens[qi]) };
       }
 
+      // Column headers and summary lines ("Sellers 3", "Total 45", "Seller Name, Actual") carry no seller.
+      // A line is treated as one only when EVERY word is a noise/header word AND at least one word is a header anchor,
+      // so a real line with no seller name ("استلام 4 اوردر") is still reported as unrecognized.
+      const HEADER_WORDS = new Set(["total","grand","subtotal","sum","rows","row","name","names","actual","variance","status","route","routes","date","source","no","nu","of","by","sent","fm","id","الاجمالي","الاجمالى","اجمالي","المجموع","مجموع","الكل"]);
+      const HEADER_ANCHORS = new Set(["seller","sellers","total","grand","subtotal","sum","rows","row","name","names","actual","variance","status","route","routes","date","source","count","سيلر","سلر","السيلر","الاسم","اسم","الاجمالي","الاجمالى","اجمالي","المجموع","مجموع","الكل"]);
+      function isHeaderOrSummaryLine(line) {
+        const words = normalizeActualLine(line)
+          .replace(/[=:：()\[\]{}|•*_،,;؛\t#%/\\]+/g, " ")
+          .replace(/(^|\s)[-–—]+(?=\s|$)/g, " ")
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((w) => w.toLowerCase());
+        const rest = words.filter((w) => !/^[\d.]+$/.test(w) && !DATE_LIKE.test(w));
+        if (!rest.length) return false; // numbers only: leave it to the normal parser
+        return rest.every((w) => QTY_NOISE.has(w) || HEADER_WORDS.has(w)) && rest.some((w) => HEADER_ANCHORS.has(w));
+      }
+
       function parseActual() {
         const map = new Map();
         actualExceptions = [];
@@ -1352,6 +1378,7 @@
         const processLine = (line, source) => {
           if (!line.trim()) return;
           const audit = (kind, result) => actualAudit.push({ source, line, kind, result });
+          if (isHeaderOrSummaryLine(line)) { audit("ignored", "– Header/summary: ignored"); return; }
           let work = line;
           const status = classifyException(line);
           if (status) {
@@ -2103,6 +2130,213 @@
       };
       if ($("downloadCsv1Btn")) $("downloadCsv1Btn").onclick = () => dl("dash1.csv", dash1ToTsv());
       if ($("downloadCsv2Btn")) $("downloadCsv2Btn").onclick = () => dl("dash2.csv", dash2ToTsv());
+
+      // ===== Excel (.xlsx) export (ExcelJS) =====
+      const XL = {
+        emerald: "FF0F5132", emeraldMid: "FF146C43", gold: "FFC9A227", goldSoft: "FFFBF3D5", mint: "FFE9F2EC", card: "FFF4F8F5",
+        greenTint: "FFDFF1E5", greenText: "FF146C43", redTint: "FFFBE3E4", redText: "FFA02334", line: "FFD9E4DC",
+        ink: "FF1F2D26", muted: "FF5E6E65", white: "FFFFFFFF"
+      };
+      const loadScriptOnce = (src) => new Promise((resolve, reject) => {
+        const el = document.createElement("script");
+        el.src = src; el.onload = resolve; el.onerror = () => reject(new Error("Failed to load " + src));
+        document.head.appendChild(el);
+      });
+      // Primary CDN is the <script> tag in <head>; if it was blocked, try jsDelivr before giving up.
+      async function ensureExcelJS() {
+        if (window.ExcelJS) return true;
+        for (const src of ["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js", "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"]) {
+          try { await loadScriptOnce(src); if (window.ExcelJS) return true; } catch (_) { /* try next CDN */ }
+        }
+        return false;
+      }
+
+      function buildDashSheet(wb, sheetName, bannerText, rows, kind) {
+        const COLS = 9, HEADER_ROW = 8, FIRST = HEADER_ROW + 1;
+        const heads = TSV_HEAD.split("\t");
+        const n = rows.length;
+        const lastData = FIRST + Math.max(n, 1) - 1; // an empty table keeps one placeholder row
+        const totalRow = lastData + 1;
+        const fill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+        const side = (style, argb) => ({ style, color: { argb } });
+        const bd = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)); // drops undefined sides
+        const ws = wb.addWorksheet(sheetName, {
+          views: [{ state: "frozen", ySplit: HEADER_ROW, showGridLines: false }],
+          properties: { tabColor: { argb: kind === "collected" ? XL.emerald : XL.gold } },
+          pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+        });
+        const paint = (row, c1, c2, fn) => { for (let c = c1; c <= c2; c++) fn(ws.getCell(row, c), c); };
+        const merge = (row, c1, c2) => { if (c2 > c1) ws.mergeCells(row, c1, row, c2); return ws.getCell(row, c1); };
+
+        const sum = (key) => rows.reduce((t, r) => t + Number(r[key] || 0), 0);
+        const sumFm = sum("fmCount"), sumAct = sum("actual"), sumVar = sum("variance");
+        const dateVal = $("reportDate")?.value || new Date().toISOString().slice(0, 10);
+
+        // Rows 1-2: emerald title block with gold subtitle
+        ws.getRow(1).height = 32; ws.getRow(2).height = 20;
+        const t = merge(1, 1, COLS);
+        t.value = "Shipment Reconciliation Report";
+        t.font = { name: "Calibri", size: 18, bold: true, color: { argb: XL.white } };
+        t.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+        const sub = merge(2, 1, COLS);
+        sub.value = `Report date: ${dateVal}   |   ${sheetName}: ${n} seller${n === 1 ? "" : "s"}`;
+        sub.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.gold } };
+        sub.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+        [1, 2].forEach((r) => paint(r, 1, COLS, (c) => { c.fill = fill(XL.emerald); }));
+        paint(2, 1, COLS, (c) => { c.border = { bottom: side("medium", XL.gold) }; });
+        ws.getRow(3).height = 8;
+
+        // Rows 4-5: KPI cards strip
+        const hasReason = rows.filter((r) => String(r.reason || r.notCollectedReason || "").trim()).length;
+        const varFmt = "+0;-0;0";
+        const kpis = kind === "collected"
+          ? [
+              { label: "SELLERS", value: n, fmt: "0", cols: [1, 2] },
+              { label: "FM SHIPMENTS", formula: `C${totalRow}`, value: sumFm, fmt: "0", cols: [3, 4] },
+              { label: "ACTUAL SHIPMENTS", formula: `G${totalRow}`, value: sumAct, fmt: "0", cols: [5, 6] },
+              { label: "NET VARIANCE", formula: `H${totalRow}`, value: sumVar, fmt: varFmt, cols: [7, 9], tone: true }
+            ]
+          : [
+              { label: "SELLERS MISSED", value: n, fmt: "0", cols: [1, 2] },
+              { label: "FM SHIPMENTS", formula: `C${totalRow}`, value: sumFm, fmt: "0", cols: [3, 4] },
+              { label: "WITH A REASON", value: hasReason, fmt: "0", cols: [5, 6] },
+              { label: "NET VARIANCE", formula: `H${totalRow}`, value: sumVar, fmt: varFmt, cols: [7, 9], tone: true }
+            ];
+        ws.getRow(4).height = 17; ws.getRow(5).height = 30;
+        kpis.forEach((k) => {
+          const [c1, c2] = k.cols;
+          const lab = merge(4, c1, c2), val = merge(5, c1, c2);
+          lab.value = k.label;
+          lab.font = { name: "Calibri", size: 9, bold: true, color: { argb: XL.muted } };
+          lab.alignment = { vertical: "middle", horizontal: "center" };
+          val.value = k.formula ? { formula: k.formula, result: k.value } : k.value;
+          val.numFmt = k.fmt;
+          const tone = k.tone ? (k.value > 0 ? XL.greenText : k.value < 0 ? XL.redText : XL.emerald) : XL.emerald;
+          val.font = { name: "Calibri", size: 20, bold: true, color: { argb: tone } };
+          val.alignment = { vertical: "middle", horizontal: "center" };
+          paint(4, c1, c2, (c, ci) => {
+            c.fill = fill(XL.card);
+            c.border = bd({ top: side("medium", XL.gold), left: ci === c1 && side("thick", XL.white), right: ci === c2 && side("thick", XL.white) });
+          });
+          paint(5, c1, c2, (c, ci) => {
+            c.fill = fill(XL.card);
+            c.border = bd({ bottom: side("thin", XL.line), left: ci === c1 && side("thick", XL.white), right: ci === c2 && side("thick", XL.white) });
+          });
+        });
+        ws.getRow(6).height = 8;
+
+        // Row 7: emerald section banner
+        ws.getRow(7).height = 24;
+        const ban = merge(7, 1, COLS);
+        ban.value = bannerText;
+        ban.font = { name: "Calibri", size: 12, bold: true, color: { argb: XL.white } };
+        ban.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+        paint(7, 1, COLS, (c, ci) => { c.fill = fill(XL.emeraldMid); if (ci === 1) c.border = { left: side("thick", XL.gold) }; });
+
+        // Row 8: table header
+        ws.getRow(HEADER_ROW).height = 28;
+        heads.forEach((h, i) => {
+          const c = ws.getCell(HEADER_ROW, i + 1);
+          c.value = h;
+          c.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.emerald } };
+          c.fill = fill(XL.mint);
+          c.alignment = { vertical: "middle", horizontal: [1, 3, 4, 7, 8].includes(i + 1) ? "center" : "left", wrapText: true, indent: [2, 5, 6, 9].includes(i + 1) ? 1 : 0 };
+          c.border = { top: side("thin", XL.line), bottom: side("medium", XL.gold) };
+        });
+
+        // Data rows
+        if (!n) {
+          const c = merge(FIRST, 1, COLS);
+          c.value = "No rows";
+          c.font = { name: "Calibri", size: 10, italic: true, color: { argb: XL.muted } };
+          c.alignment = { vertical: "middle", horizontal: "center" };
+          ws.getRow(FIRST).height = 22;
+        }
+        rows.forEach((r, i) => {
+          const rowNo = FIRST + i;
+          const row = ws.getRow(rowNo);
+          row.height = 20;
+          const status = r.status || (Number(r.actual) > 0 ? "Collected" : "Not Collected");
+          const vr = Number(r.variance || 0);
+          const vals = [r.date, r.seller, Number(r.fmCount || 0), status, r.reason ?? "", r.route ?? "", Number(r.actual || 0), vr, r.notCollectedReason ?? ""];
+          vals.forEach((v, ci) => {
+            const c = row.getCell(ci + 1);
+            c.value = v;
+            c.font = { name: "Calibri", size: 10, color: { argb: XL.ink } };
+            c.alignment = { vertical: "middle", horizontal: [1, 3, 4, 7, 8].includes(ci + 1) ? "center" : "left", indent: [2, 5, 6, 9].includes(ci + 1) ? 1 : 0 };
+            c.border = { bottom: side("thin", XL.line) };
+          });
+          row.getCell(3).numFmt = "0"; row.getCell(7).numFmt = "0"; row.getCell(8).numFmt = varFmt;
+          const st = row.getCell(4);
+          const ok = status === "Collected";
+          st.fill = fill(ok ? XL.greenTint : XL.redTint);
+          st.font = { name: "Calibri", size: 10, bold: true, color: { argb: ok ? XL.greenText : XL.redText } };
+          const vc = row.getCell(8);
+          if (vr > 0) { vc.fill = fill(XL.greenTint); vc.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.greenText } }; }
+          else if (vr < 0) { vc.fill = fill(XL.redTint); vc.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.redText } }; }
+        });
+
+        // Total row: SUM formulas with a double bottom border
+        ws.getRow(totalRow).height = 24;
+        const lab = merge(totalRow, 1, 2);
+        lab.value = "TOTAL";
+        for (let c = 1; c <= COLS; c++) {
+          const cell = ws.getCell(totalRow, c);
+          cell.fill = fill(XL.goldSoft);
+          cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: XL.emerald } };
+          cell.border = { top: side("thin", XL.emerald), bottom: side("double", XL.emerald) };
+          cell.alignment = { vertical: "middle", horizontal: c === 1 ? "left" : "center", indent: c === 1 ? 1 : 0 };
+        }
+        [[3, "C", sumFm, "0"], [7, "G", sumAct, "0"], [8, "H", sumVar, varFmt]].forEach(([ci, L, res, fmt]) => {
+          const cell = ws.getCell(totalRow, ci);
+          cell.value = { formula: `SUM(${L}${FIRST}:${L}${lastData})`, result: res };
+          cell.numFmt = fmt;
+        });
+
+        // Auto filter on the table (header + data, not the total row)
+        if (n) ws.autoFilter = { from: { row: HEADER_ROW, column: 1 }, to: { row: lastData, column: COLS } };
+
+        // Auto column widths from header + data (KPI/banner rows are merged, so they are ignored)
+        const minW = [12, 22, 12, 16, 22, 18, 14, 12, 24];
+        for (let ci = 0; ci < COLS; ci++) {
+          let w = String(heads[ci]).length * 0.9;
+          rows.forEach((r) => {
+            const v = [r.date, r.seller, r.fmCount, r.status, r.reason, r.route, r.actual, r.variance, r.notCollectedReason][ci];
+            w = Math.max(w, String(v ?? "").length);
+          });
+          ws.getColumn(ci + 1).width = Math.min(Math.max(w + 4, minW[ci]), 48);
+        }
+        return ws;
+      }
+
+      if ($("downloadXlsxBtn")) {
+        $("downloadXlsxBtn").onclick = async () => {
+          const btn = $("downloadXlsxBtn");
+          if (!dash1Rows.length && !dash2Rows.length) return showError("No data to export. Run Reconcile first.");
+          const label = btn.textContent;
+          btn.disabled = true; btn.textContent = "Building...";
+          try {
+            if (!(await ensureExcelJS())) return showError("ExcelJS could not be loaded (offline or CDN blocked). Use Download CSV instead.");
+            const wb = new window.ExcelJS.Workbook();
+            wb.creator = "Shipment Reconciler";
+            wb.created = new Date();
+            buildDashSheet(wb, "Collected", "Collected Shipments", dash1Rows, "collected");
+            buildDashSheet(wb, "Not Collected", "Not Collected Shipments", dash2Rows, "not_collected");
+            const buf = await wb.xlsx.writeBuffer();
+            const dateVal = $("reportDate")?.value || new Date().toISOString().slice(0, 10);
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+            a.download = `Shipment_Report_${dateVal}.xlsx`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+            showNote(`Excel exported: ${dash1Rows.length} collected, ${dash2Rows.length} not collected.`);
+          } catch (e) {
+            showError("Excel export failed: " + (e?.message || e));
+          } finally {
+            btn.disabled = false; btn.textContent = label;
+          }
+        };
+      }
 
       let liveActualTimer = null;
 
