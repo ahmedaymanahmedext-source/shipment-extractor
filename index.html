@@ -325,8 +325,8 @@
           </div>
           <div class="mini-table-shell">
             <table>
-              <thead><tr><th>Seller Name</th><th>Actual</th><th>Source</th></tr></thead>
-              <tbody id="actTableBody"><tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr></tbody>
+              <thead><tr><th>Seller Name</th><th>Actual</th><th>Source</th><th>Matched FM Seller</th></tr></thead>
+              <tbody id="actTableBody"><tr><td colspan="4" class="muted" style="text-align:center;">Waiting for data...</td></tr></tbody>
             </table>
           </div>
           <div class="card-head" style="margin-top:16px;">
@@ -1301,12 +1301,20 @@
       function renderActual(sheetEntriesCount) {
         const tbody = $("actTableBody");
         const total = actualRows.reduce((sum, r) => sum + Number(r.actual || 0), 0);
+        const fmByKey = new Map();
+        fmRows.forEach((r) => { const k = normalizeSeller(r.sellerName); if (k && !fmByKey.has(k)) fmByKey.set(k, r.sellerName); });
         if (tbody) {
           tbody.innerHTML = actualRows.length
             ? actualRows
-                .map((r) => `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.actual)}</td><td>${esc(r.source)}</td></tr>`)
+                .map((r) => {
+                  const hit = fmByKey.get(normalizeSeller(r.sellerName));
+                  const match = fmRows.length
+                    ? (hit ? `<span class="chip chip-ok">✓ ${esc(hit)}</span>` : '<span class="chip chip-bad">✗ مش في FM</span>')
+                    : "";
+                  return `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.actual)}</td><td>${esc(r.source)}</td><td>${match}</td></tr>`;
+                })
                 .join("")
-            : `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr>`;
+            : `<tr><td colspan="4" class="muted" style="text-align:center;">Waiting for data...</td></tr>`;
         }
         const exceptionsBody = $("actExceptionsBody");
         if (exceptionsBody) {
@@ -1484,6 +1492,7 @@
         setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
         if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
         if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
+        renderActual();
         renderChecks();
         renderManualLinks();
       }
@@ -1514,6 +1523,12 @@
             actualUnparsed.slice(0, 30).map((u) => `• <code>${esc(u.line)}</code>`).join("<br>"));
         } else {
           html += line("ok", "✓ كل الأسطر اللي فيها أرقام اتفهمت واتحسبت");
+        }
+        const notCollectedNames = [...new Set(dash2Rows.map((r) => r.seller))];
+        const lookalikes = extras.map((r) => ({ r, s: suggestionsFor(r.seller, notCollectedNames).filter((x) => x.sc >= 0.6)[0] })).filter((x) => x.s);
+        if (lookalikes.length) {
+          html += line("bad", `✗ ${lookalikes.length} اسم وصل فعلياً (Extra) وشكله نفس سيلر لم يُستلم من FM. لو هو نفسه اربطهم من كارت "تحديد Route" تحت:<br>` +
+            lookalikes.map((x) => `• "${esc(x.r.seller)}" ↔ "${esc(x.s.name)}"`).join("<br>"));
         }
         if (extras.length) {
           html += line("warn", `⚠ ${extras.length} اسم وصل فعلياً ومش في FM (Extra): ${extras.map((r) => esc(r.seller)).join(" ، ")}`);
@@ -1560,26 +1575,47 @@
       }
       const sim = (a, b) => { const L = Math.max(a.length, b.length); return L ? 1 - lev(a, b) / L : 0; };
 
+      // words that are only a legal/commercial suffix: "Testa Toro LLC" and "Testa Toro" are the same seller
+      const GENERIC_WORDS = new Set(["llc","ltd","co","company","inc","corp","corporation","store","stores","shop","shops","egypt","eg","group","trading","international","for","the","el","al","and","شركه","متجر","محل","مصر","للتجاره","ستور","شوب"]);
+      const coreTokens = (name) => {
+        const all = cleanName(name).split(" ").filter(Boolean);
+        const core = all.filter((w) => !GENERIC_WORDS.has(w));
+        return core.length ? core : all;
+      };
+
+      function nameScore(a, b) {
+        const ta = coreTokens(a), tb = coreTokens(b);
+        let sc = 0;
+        if (ta.length && tb.length) {
+          if (ta.join(" ") === tb.join(" ")) return 1;
+          const [s, l] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+          if (s.every((w) => l.includes(w)) && s.join("").length >= 4) sc = 0.95;
+        }
+        const sa = skeleton(a), sb = skeleton(b);
+        if (sa.length >= 2 && sb.length >= 2) {
+          if (sa.length >= 3 && sb.length >= 3) {
+            sc = Math.max(sc, sim(sa, sb));
+            if ((sa.includes(sb) || sb.includes(sa)) && Math.min(sa.length, sb.length) >= 4) sc = Math.max(sc, 0.85);
+          }
+          // whole-word match, e.g. "ديدا" ~ "Dida Store"
+          if (sa === sb || wordSks(a).includes(sb) || wordSks(b).includes(sa)) sc = Math.max(sc, 0.9);
+        }
+        return sc;
+      }
+
+      // closest names from a pool, shown as one-click suggestions when automatic linking is not sure
+      function suggestionsFor(name, pool) {
+        return pool.map((p) => ({ name: p, sc: nameScore(p, name) })).filter((x) => x.sc >= 0.5).sort((x, y) => y.sc - x.sc).slice(0, 3);
+      }
+
       function localFuzzyLink() {
         const u = findUnmatchedNames();
         if (!u.fm.length || !u.act.length) return 0;
         const cand = [];
-        u.act.forEach((bn) => {
-          const sb = skeleton(bn);
-          if (sb.length < 2) return;
-          u.fm.forEach((an) => {
-            const sa = skeleton(an);
-            if (sa.length < 2) return;
-            let sc = 0;
-            if (sa.length >= 3 && sb.length >= 3) {
-              sc = sim(sa, sb);
-              if ((sa.includes(sb) || sb.includes(sa)) && Math.min(sa.length, sb.length) >= 4) sc = Math.max(sc, 0.85);
-            }
-            // whole-word match, e.g. "ديدا" ~ "Dida Store"
-            if (sa === sb || wordSks(an).includes(sb) || wordSks(bn).includes(sa)) sc = Math.max(sc, 0.9);
-            if (sc >= 0.78) cand.push({ an, bn, sc });
-          });
-        });
+        u.act.forEach((bn) => u.fm.forEach((an) => {
+          const sc = nameScore(an, bn);
+          if (sc >= 0.78) cand.push({ an, bn, sc });
+        }));
         cand.sort((x, y) => y.sc - x.sc);
         const ambiguous = (c) => cand.some((o) => o !== c && ((o.bn === c.bn && o.an !== c.an) || (o.an === c.an && o.bn !== c.bn)) && o.sc >= c.sc - 0.05);
         const safe = cand.filter((c) => !ambiguous(c));
@@ -1666,11 +1702,14 @@
         box._routeList = Object.keys(routeCount).sort((x, y) => routeCount[y] - routeCount[x]);
 
         let html = "";
+        const notCollected = [...new Set(dash2Rows.map((r) => r.seller))];
         if (manualExtras.length) {
-          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route = Extra). اختار ليها الـ Route (متاح ${box._routeList.length} Route):</p>`;
+          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route = Extra). لو الاسم هو نفسه سيلر من FM اضغط "ربط"، وإلا اختار ليه الـ Route (متاح ${box._routeList.length} Route):</p>`;
           manualExtras.forEach((n, i) => {
             const cur = routeOverrides[normalizeSeller(n)] || "";
-            html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;">${esc(n)}</strong><span class="muted">Route ←</span>` +
+            const sug = suggestionsFor(n, notCollected).map((s) =>
+              `<button type="button" class="btn btn-secondary" data-sug="${i}" data-name="${esc(s.name)}" style="min-height:30px;padding:3px 10px;font-size:11px;">يشبه: ${esc(s.name)} — ربط</button>`).join("");
+            html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;">${esc(n)}</strong>${sug}<span class="muted">Route ←</span>` +
               `<div class="combo"><input type="text" data-i="${i}" value="${esc(cur)}" placeholder="اختار الـ Route..." autocomplete="off" /><div class="combo-list"></div></div>` +
               (cur ? `<a href="#" data-clr="${i}" style="color:#991b1b;text-decoration:none;font-weight:700;" title="رجّعه Extra">×</a>` : "") +
               "</div>";
@@ -1739,6 +1778,19 @@
         });
         document.addEventListener("mousedown", (e) => { if (!e.target.closest(".combo")) closeCombos(); });
         comboBox.addEventListener("click", (e) => {
+          const sug = e.target.closest("button[data-sug]");
+          if (sug) {
+            e.preventDefault();
+            const extraName = manualExtras[Number(sug.dataset.sug)];
+            const bk = baseKey(extraName), ak = baseKey(sug.dataset.name);
+            if (bk && ak && bk !== ak) {
+              aiAliases[bk] = ak;
+              persistAliases();
+              refresh();
+              showNote(`تم ربط "${extraName}" بالسيلر "${sug.dataset.name}".`);
+            }
+            return;
+          }
           const clr = e.target.closest("a[data-clr]");
           const del = e.target.closest("a[data-del]");
           if (!clr && !del) return;
