@@ -4,71 +4,194 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مستخرج ومطابق بيانات الشحنات</title>
-  <style>
-    :root {
-      --bg: #f6f7f9;
-      --card: #ffffff;
-      --text: #18202a;
-      --muted: #64748b;
-      --accent: #ea580c;
-      --accent-hover: #c2410c;
-      --border: #e2e8f0;
+  <style>    :root {
+      --bg: #eef2ef;
+      --sidebar-bg: #e7ece8;
+      --card: #f7f9f7;
+      --card-subtle: #edf1ee;
+      --text: #1c2420;
+      --muted: #5d6a63;
+      --accent: #2f7d5b;
+      --accent-hover: #256649;
+      --accent-soft: rgba(47, 125, 91, 0.14);
+      --border: #cfd8d2;
+      --border-soft: #dde4df;
       --error-bg: #fef2f2;
       --error-text: #991b1b;
-      --ok-bg: #f0fdf4;
-      --ok-text: #166534;
-      --wait-bg: #f1f5f9;
-      --wait-text: #475569;
-      --work-bg: #fff7ed;
-      --work-text: #c2410c;
+      --error-border: #fecaca;
+      --ok-bg: #e8f5ee;
+      --ok-text: #1f6b49;
+      --ok-border: #b7dec9;
+      --wait-bg: #e4eae6;
+      --wait-text: #47554e;
+      --work-bg: #fef6e7;
+      --work-text: #9a5b13;
+      --th-bg: #e3e9e5;
+      --row-hover: #e9efeb;
+    }
+    html[data-theme="dark"] {
+      --bg: #111317;
+      --sidebar-bg: #14171c;
+      --card: #181b20;
+      --card-subtle: #1e2228;
+      --text: #e6e9ef;
+      --muted: #8b94a3;
+      --accent: #358a65;
+      --accent-hover: #2b7354;
+      --accent-soft: rgba(47, 125, 91, 0.18);
+      --border: #262b33;
+      --border-soft: #1f232a;
+      --error-bg: rgba(239, 68, 68, 0.14);
+      --error-text: #fca5a5;
+      --error-border: rgba(239, 68, 68, 0.32);
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --ok-text: #86efac;
+      --ok-border: rgba(34, 197, 94, 0.3);
+      --wait-bg: rgba(148, 163, 184, 0.12);
+      --wait-text: #cbd5e1;
+      --work-bg: rgba(245, 158, 11, 0.14);
+      --work-text: #fcd34d;
+      --th-bg: #1d2128;
+      --row-hover: #20242c;
     }
     *, *::before, *::after { box-sizing: border-box; }
+    html, body { height: 100%; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 18px;
+      padding: 0;
+      line-height: 1.5;
     }
-    .container { max-width: 1260px; margin: 0 auto; }
-    .header, .tabs, .card-head, .row {
+    .app-shell {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: var(--sidebar-bg);
+      border-left: 1px solid var(--border);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(63, 158, 117, 0.42);
+      color: #7bd1ab;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 14px; font-weight: 800; margin: 0; color: var(--text); }
+    .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .nav-group-label {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 8px;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+    .tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .tab-btn {
+      width: 100%;
+      text-align: right;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 11px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background .15s, color .15s, border-color .15s;
+    }
+    .tab-btn:hover {
+      background: var(--card-subtle);
+      color: var(--text);
+    }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: #a7e5c9;
+      border-color: rgba(63, 158, 117, 0.38);
+    }
+    .sidebar-section {
+      border-top: 1px solid var(--border-soft);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .date-box {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 9px;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      border-top: 1px solid var(--border-soft);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .main-area {
+      min-width: 0;
+      padding: 20px 24px 36px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+    .header, .card-head, .row {
       display: flex;
       gap: 10px;
       align-items: center;
       flex-wrap: wrap;
     }
-    .header { justify-content: space-between; margin-bottom: 14px; }
+    .header {
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-soft);
+    }
     .header h1, .card h2 { margin: 0; }
-    .header h1 { font-size: 21px; }
-    .card h2 { font-size: 16px; }
+    .header h1 { font-size: 19px; font-weight: 800; }
+    .card h2 { font-size: 15px; font-weight: 700; }
     .badge {
-      background: #fff7ed;
-      color: var(--accent);
-      border: 1px solid #fed7aa;
-      padding: 6px 12px;
+      background: var(--card-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 700;
-    }
-    .tab-btn {
-      border: 1px solid var(--border);
-      background: #fff;
-      color: var(--text);
-      padding: 9px 15px;
-      border-radius: 10px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .date-box {
-      margin-right: auto;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: #fff;
-      border: 1px solid var(--border);
-      padding: 6px 10px;
-      border-radius: 10px;
     }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
@@ -78,77 +201,122 @@
       gap: 16px;
       align-items: start;
     }
-    @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 980px) {
+      .app-shell { grid-template-columns: minmax(0, 1fr); }
+      .sidebar { position: static; height: auto; border-left: none; border-bottom: 1px solid var(--border); }
+      .tabs { flex-direction: row; flex-wrap: wrap; }
+      .tab-btn { width: auto; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 12px;
       padding: 16px;
       margin-bottom: 14px;
       min-width: 0;
     }
     .card-head { justify-content: space-between; margin-bottom: 10px; }
     .pill {
-      padding: 4px 10px;
+      padding: 3px 10px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
       border: 1px solid transparent;
     }
-    .pill.waiting { background: var(--wait-bg); color: var(--wait-text); border-color: #cbd5e1; }
-    .pill.working { background: var(--work-bg); color: var(--work-text); border-color: #fed7aa; }
-    .pill.done { background: var(--ok-bg); color: var(--ok-text); border-color: #bbf7d0; }
-    .pill.error { background: var(--error-bg); color: var(--error-text); border-color: #fecaca; }
+    .pill.waiting { background: var(--wait-bg); color: var(--wait-text); border-color: rgba(148, 163, 184, 0.22); }
+    .pill.working { background: var(--work-bg); color: var(--work-text); border-color: rgba(245, 158, 11, 0.3); }
+    .pill.done { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
+    .pill.error { background: var(--error-bg); color: var(--error-text); border-color: var(--error-border); }
     .dropzone {
-      border: 2px dashed #cbd5e1;
-      border-radius: 12px;
-      padding: 18px;
+      border: 1.5px dashed #323946;
+      border-radius: 10px;
+      padding: 16px;
       text-align: center;
-      background: #f8fafc;
+      background: var(--card-subtle);
       transition: border-color .15s, background .15s;
     }
-    .dropzone.dragover { border-color: var(--accent); background: #fff7ed; }
+    .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
     .btn {
-      border: none;
-      border-radius: 10px;
-      padding: 9px 14px;
-      font-size: 13px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 8px 13px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
+      transition: background .15s, border-color .15s, opacity .15s;
     }
     .btn-primary { background: var(--accent); color: #fff; }
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-    .btn-secondary { background: #e2e8f0; color: var(--text); }
-    .btn-ok { background: #166534; color: #fff; }
-    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary { background: var(--card-subtle); color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover:not(:disabled) { background: #262b34; }
+    .btn-ok { background: #15803d; color: #fff; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     input[type="password"], input[type="text"], input[type="date"], textarea {
       padding: 9px 12px;
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 9px;
       font-size: 13px;
       font-family: inherit;
+      background: #12151a;
+      color: var(--text);
     }
-    input[type="password"], input[type="text"] { flex: 1; min-width: 220px; }
-    textarea { width: 100%; min-height: 110px; resize: vertical; }
+    input[type="password"]:focus, input[type="text"]:focus, input[type="date"]:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    input[type="password"], input[type="text"] { flex: 1; min-width: 190px; }
+    textarea { width: 100%; min-height: 108px; resize: vertical; }
     .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; max-height: 165px; overflow-y: auto; }
     .thumb { width: 64px; height: 64px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .mini-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
-    .kpi { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
-    .kpi .val { font-size: 16px; font-weight: 800; }
-    .kpi .lbl { font-size: 11px; color: var(--muted); }
+    .mini-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .kpi {
+      background: transparent;
+      border: none;
+      border-right: 2px solid var(--border);
+      border-radius: 0;
+      padding: 6px 12px;
+      text-align: right;
+    }
+    .kpi:first-child { border-right-color: var(--accent); }
+    .kpi .val { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+    .kpi .lbl { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
     .mini-table-shell, .pivot-shell {
       max-height: 320px;
       overflow: auto;
       border: 1px solid var(--border);
       border-radius: 10px;
-      background: #fff;
+      background: #14171c;
     }
+    .exceptions-details {
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #14171c;
+      overflow: hidden;
+    }
+    .exceptions-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      background: var(--card-subtle);
+      font-weight: 700;
+      font-size: 13px;
+      user-select: none;
+    }
+    .exceptions-summary::-webkit-details-marker { display: none; }
+    .exceptions-body { padding: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: right; white-space: nowrap; }
-    th { background: #334155; color: #fff; position: sticky; top: 0; }
+    th, td { border: 1px solid var(--border-soft); padding: 7px 9px; text-align: right; white-space: nowrap; }
+    th { background: var(--th-bg); color: #cbd5e1; position: sticky; top: 0; font-weight: 700; }
+    tbody tr:hover { background: var(--row-hover); }
     .output-box {
-      background: #f8fafc;
+      background: #111317;
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 12px;
@@ -161,6 +329,7 @@
       text-align: left;
       margin-top: 10px;
       display: none;
+      color: #cbd5e1;
     }
     .error, .status-note {
       border-radius: 10px;
@@ -170,46 +339,391 @@
       white-space: pre-wrap;
       display: none;
     }
-    .error { background: var(--error-bg); color: var(--error-text); border: 1px solid #fecaca; }
-    .status-note { background: var(--ok-bg); color: var(--ok-text); border: 1px solid #bbf7d0; }
+    .error { background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); }
+    .status-note { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-border); }
     .combo { position: relative; min-width: 280px; }
     .combo input { width: 100%; }
-    .combo-list { position: absolute; top: 100%; right: 0; left: 0; z-index: 50; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 230px; overflow-y: auto; margin-top: 4px; display: none; }
-    .combo-item { padding: 8px 12px; cursor: pointer; font-size: 13px; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; gap: 8px; }
-    .combo-item:hover, .combo-item.active { background: #fff7ed; }
+    .combo-list {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      left: 0;
+      z-index: 50;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 12px 28px rgba(0,0,0,.45);
+      max-height: 230px;
+      overflow-y: auto;
+      margin-top: 4px;
+      display: none;
+    }
+    .combo-item {
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .combo-item:hover, .combo-item.active { background: var(--accent-soft); }
     .combo-item small { color: var(--muted); }
     .combo-empty { padding: 10px 12px; color: var(--muted); font-size: 12px; }
     .muted { color: var(--muted); font-size: 12px; }
+    .status-pill-ok { color: #86efac; background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.3); }
+    .status-pill-err { color: #fca5a5; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    input[type="password"], input[type="text"], input[type="date"], textarea {
+      background: #ffffff;
+    }
+    html[data-theme="dark"] input[type="password"],
+    html[data-theme="dark"] input[type="text"],
+    html[data-theme="dark"] input[type="date"],
+    html[data-theme="dark"] textarea {
+      background: #12151a;
+    }
+    .mini-table-shell, .pivot-shell, .exceptions-details {
+      background: #f7f9f7;
+    }
+    html[data-theme="dark"] .mini-table-shell,
+    html[data-theme="dark"] .pivot-shell,
+    html[data-theme="dark"] .exceptions-details {
+      background: #14171c;
+    }
+    th {
+      color: var(--text);
+    }
+    html[data-theme="dark"] th {
+      color: #cbd5e1;
+    }
+    .output-box {
+      background: #f1f5f2;
+      color: #1c2420;
+    }
+    html[data-theme="dark"] .output-box {
+      background: #111317;
+      color: #cbd5e1;
+    }
+    .brand-mark {
+      color: var(--accent);
+      border-color: rgba(47, 125, 91, 0.35);
+    }
+    html[data-theme="dark"] .brand-mark {
+      color: #7bd1ab;
+      border-color: rgba(63, 158, 117, 0.42);
+    }
+    .tab-btn.active {
+      color: var(--accent-hover);
+    }
+    html[data-theme="dark"] .tab-btn.active {
+      color: #a7e5c9;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: #e1e8e4;
+    }
+    html[data-theme="dark"] .btn-secondary:hover:not(:disabled) {
+      background: #262b34;
+    }
+    .dropzone {
+      border-color: #b7c4bc;
+    }
+    html[data-theme="dark"] .dropzone {
+      border-color: #323946;
+    }
+  
+    html[data-theme="light"],
+    html[data-theme="light"] body,
+    html[data-theme="light"] .app-shell,
+    html[data-theme="light"] .main-area,
+    html[data-theme="light"] .container {
+      background-color: #eef2ef;
+      color: #1c2420;
+    }
+    html[data-theme="light"] .sidebar {
+      background-color: #e7ece8;
+      border-color: #cfd8d2;
+    }
+    html[data-theme="light"] .card,
+    html[data-theme="light"] .date-box,
+    html[data-theme="light"] .combo-list {
+      background-color: #f7f9f7;
+      border-color: #cfd8d2;
+      color: #1c2420;
+    }
+
+    /* Full-page dark mode enforcement */
+    html[data-theme="dark"],
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] .app-shell,
+    html[data-theme="dark"] .main-area,
+    html[data-theme="dark"] .container {
+      background-color: #0e1014 !important;
+      color: #e6e9ef !important;
+    }
+    html[data-theme="dark"] .sidebar {
+      background-color: #13161b !important;
+      border-color: #262b33 !important;
+    }
+    html[data-theme="dark"] .card,
+    html[data-theme="dark"] .date-box,
+    html[data-theme="dark"] .combo-list {
+      background-color: #171a20 !important;
+      border-color: #262b33 !important;
+      color: #e6e9ef !important;
+    }
+    html[data-theme="dark"] .dropzone,
+    html[data-theme="dark"] .exceptions-summary,
+    html[data-theme="dark"] .badge,
+    html[data-theme="dark"] .btn-secondary {
+      background-color: #1e232b !important;
+      border-color: #2d333d !important;
+      color: #e6e9ef !important;
+    }
+    html[data-theme="dark"] input,
+    html[data-theme="dark"] textarea,
+    html[data-theme="dark"] select {
+      background-color: #111419 !important;
+      border-color: #2d333d !important;
+      color: #e6e9ef !important;
+    }
+    html[data-theme="dark"] .mini-table-shell,
+    html[data-theme="dark"] .pivot-shell,
+    html[data-theme="dark"] .exceptions-details,
+    html[data-theme="dark"] table {
+      background-color: #13161b !important;
+      color: #e6e9ef !important;
+    }
+    html[data-theme="dark"] th {
+      background-color: #1b1f27 !important;
+      color: #cbd5e1 !important;
+      border-color: #262b33 !important;
+    }
+    html[data-theme="dark"] td {
+      border-color: #20252e !important;
+      color: #e6e9ef !important;
+    }
+    html[data-theme="dark"] tbody tr:hover {
+      background-color: #1e232c !important;
+    }
+    html[data-theme="dark"] .tab-btn.active {
+      background-color: rgba(47, 125, 91, 0.22) !important;
+      color: #c4f0dc !important;
+      border-color: rgba(63, 158, 117, 0.45) !important;
+    }
+    html[data-theme="dark"] .output-box {
+      background-color: #0d0f13 !important;
+      color: #cbd5e1 !important;
+      border-color: #262b33 !important;
+    }
+
+  
+    /* Sage-mint dark mode palette (no blue) */
+    html[data-theme="dark"],
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] .app-shell,
+    html[data-theme="dark"] .main-area,
+    html[data-theme="dark"] .container {
+      background-color: #0f1412 !important;
+      color: #e4ece8 !important;
+    }
+    html[data-theme="dark"] .sidebar {
+      background-color: #131916 !important;
+      border-color: #25332c !important;
+    }
+    html[data-theme="dark"] .card,
+    html[data-theme="dark"] .date-box,
+    html[data-theme="dark"] .combo-list {
+      background-color: #161d19 !important;
+      border-color: #25332c !important;
+      color: #e4ece8 !important;
+    }
+    html[data-theme="dark"] .dropzone,
+    html[data-theme="dark"] .exceptions-summary,
+    html[data-theme="dark"] .badge,
+    html[data-theme="dark"] .btn-secondary {
+      background-color: #1c2520 !important;
+      border-color: #2c3c34 !important;
+      color: #e4ece8 !important;
+    }
+    html[data-theme="dark"] .btn-primary {
+      background-color: #2f7d5b !important;
+      border-color: #3a966e !important;
+      color: #f3faf6 !important;
+    }
+    html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+      background-color: #256649 !important;
+    }
+    html[data-theme="dark"] input,
+    html[data-theme="dark"] textarea,
+    html[data-theme="dark"] select {
+      background-color: #111714 !important;
+      border-color: #2c3c34 !important;
+      color: #e4ece8 !important;
+    }
+    html[data-theme="dark"] .mini-table-shell,
+    html[data-theme="dark"] .pivot-shell,
+    html[data-theme="dark"] .exceptions-details,
+    html[data-theme="dark"] table {
+      background-color: #131916 !important;
+      color: #e4ece8 !important;
+    }
+    html[data-theme="dark"] th {
+      background-color: #19221d !important;
+      color: #c5d6cd !important;
+      border-color: #25332c !important;
+    }
+    html[data-theme="dark"] td {
+      border-color: #1f2b25 !important;
+      color: #e4ece8 !important;
+    }
+    html[data-theme="dark"] tbody tr:hover {
+      background-color: #1c2721 !important;
+    }
+    html[data-theme="dark"] .tab-btn.active {
+      background-color: rgba(47, 125, 91, 0.22) !important;
+      color: #b7ebd3 !important;
+      border-color: rgba(63, 158, 117, 0.45) !important;
+    }
+    html[data-theme="dark"] .brand-mark {
+      background-color: rgba(47, 125, 91, 0.2) !important;
+      color: #8ce0ba !important;
+      border-color: rgba(63, 158, 117, 0.45) !important;
+    }
+    html[data-theme="dark"] .output-box {
+      background-color: #0d1210 !important;
+      color: #c5d6cd !important;
+      border-color: #25332c !important;
+    }
+
   </style>
 <base target="_blank">
+<script>
+    (function(){
+      try {
+        var t = localStorage.getItem("shipment_extractor_theme_v1");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+      // Capture-phase fallback so tabs & dark mode always toggle even if anything else throws
+      window.__toggleThemeNow = function() {
+        var cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        var next = cur === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("shipment_extractor_theme_v1", next); } catch (e) {}
+        var btn = document.getElementById("themeToggleBtn");
+        if (btn) btn.textContent = next === "dark" ? "وضع فاتح" : "وضع داكن";
+        if (typeof renderFinal === "function") { try { renderFinal(); } catch (e) {} }
+      };
+      window.__openTabNow = function(tabId) {
+        if (!tabId) return;
+        document.querySelectorAll(".tab-btn").forEach(function(b) {
+          b.classList.toggle("active", b.dataset.tab === tabId);
+        });
+        document.querySelectorAll(".tab-panel").forEach(function(p) {
+          p.classList.toggle("active", p.id === tabId);
+        });
+        try {
+          var raw = localStorage.getItem("shipment_extractor_saved_state_v1");
+          var st = raw ? JSON.parse(raw) : {};
+          st.activeTab = tabId;
+          localStorage.setItem("shipment_extractor_saved_state_v1", JSON.stringify(st));
+        } catch (e) {}
+      };
+    })();
+  </script>
+  <script>
+    (function() {
+      function syncBtn() {
+        var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        var btn = document.getElementById("themeToggleBtn");
+        if (btn) btn.textContent = isDark ? "وضع فاتح" : "وضع داكن";
+      }
+      syncBtn();
+      document.addEventListener("click", function(e) {
+        var tBtn = e.target && e.target.closest ? e.target.closest("#themeToggleBtn") : null;
+        if (tBtn) {
+          e.preventDefault();
+          if (typeof window.__toggleThemeNow === "function") {
+            window.__toggleThemeNow();
+          } else {
+            var cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+            var next = cur === "dark" ? "light" : "dark";
+            document.documentElement.setAttribute("data-theme", next);
+            try { localStorage.setItem("shipment_extractor_theme_v1", next); } catch (err) {}
+          }
+          syncBtn();
+          return;
+        }
+        var tabBtn = e.target && e.target.closest ? e.target.closest(".tab-btn") : null;
+        if (tabBtn && tabBtn.dataset && tabBtn.dataset.tab) {
+          e.preventDefault();
+          if (typeof window.__openTabNow === "function") {
+            window.__openTabNow(tabBtn.dataset.tab);
+          } else {
+            var id = tabBtn.dataset.tab;
+            document.querySelectorAll(".tab-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.tab === id); });
+            document.querySelectorAll(".tab-panel").forEach(function(p){ p.classList.toggle("active", p.id === id); });
+          }
+        }
+      }, true);
+    })();
+  </script>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>مستخرج ومطابق بيانات الشحنات</h1>
-      <span class="badge">Model: gemini-3.5-flash-lite • Turbo Batch</span>
-    </div>
-
-    <div class="card" style="padding:12px 16px;">
-      <div class="row" style="margin-top:0;">
-        <input type="password" id="apiKeyInput" placeholder="الصق مفتاح Gemini API (AIza...) هنا ثم اضغط تثبيت..." autocomplete="off" />
-        <button type="button" class="btn btn-secondary" id="toggleKeyVisBtn">إظهار</button>
-        <button type="button" class="btn btn-primary" id="pinKeyBtn">تثبيت المفتاح</button>
-        <button type="button" class="btn btn-secondary" id="clearKeyBtn">مسح / فك التثبيت</button>
-        <button type="button" class="btn btn-secondary" id="clearSavedDataBtn">مسح الداتا المحفوظة</button>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-box">
+        <div class="brand-mark">FM</div>
+        <div>
+          <p class="brand-title">مستخرج الشحنات</p>
+          <div class="brand-sub">لوحة مطابقة • RTL</div>
+        </div>
       </div>
-      <div class="muted" id="keyStatus" style="margin-top:6px;"></div>
-    </div>
 
-    <div class="tabs">
-      <button type="button" class="tab-btn active" data-tab="tab1">1. صور FM (الواتس)</button>
-      <button type="button" class="tab-btn" data-tab="tab2">2. الشيت / الداتا الفعلية</button>
-      <button type="button" class="tab-btn" data-tab="tab3">3. الناتج النهائي والمطابقة <span id="tab3Badge" class="muted">(0)</span></button>
-      <label class="date-box">
-        <span class="muted">التاريخ:</span>
-        <input type="date" id="reportDate" />
-      </label>
-    </div>
+      <div>
+        <div class="nav-group-label">خطوات العمل</div>
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-tab="tab1"><span>1. صور FM (الواتس)</span></button>
+          <button type="button" class="tab-btn" data-tab="tab2"><span>2. الشيت / الداتا الفعلية</span></button>
+          <button type="button" class="tab-btn" data-tab="tab3"><span>3. الناتج النهائي والمطابقة</span><span id="tab3Badge" class="muted">(0)</span></button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="date-box">
+          <span class="muted">تاريخ التقرير</span>
+          <input type="date" id="reportDate" />
+        </label>
+        <div class="badge" style="text-align:center;">gemini-3.5-flash-lite</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn btn-secondary" id="clearSavedDataBtn">مسح الداتا المحفوظة</button>
+        <button type="button" class="btn btn-secondary" id="clearKeyBtn">مسح / فك التثبيت</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="container">
+        <div class="header">
+          <div>
+            <h1>مستخرج ومطابق بيانات الشحنات</h1>
+            <div class="muted">واجهة هادئة • فصل الاستثناءات تلقائياً</div>
+          </div>
+          <div class="row" style="gap:8px;">
+            <button type="button" class="btn btn-secondary" id="themeToggleBtn">وضع داكن</button>
+            <span class="badge">Turbo Batch</span>
+          </div>
+        </div>
+
+        <div class="card" style="padding:12px 16px;">
+          <div class="row" style="margin-top:0;">
+            <input type="password" id="apiKeyInput" placeholder="الصق مفتاح Gemini API (AIza...) هنا ثم اضغط تثبيت..." autocomplete="off" />
+            <button type="button" class="btn btn-secondary" id="toggleKeyVisBtn">إظهار</button>
+            <button type="button" class="btn btn-primary" id="pinKeyBtn">تثبيت المفتاح</button>
+          </div>
+          <div class="muted" id="keyStatus" style="margin-top:6px;"></div>
+        </div>
 
     <div id="tab1" class="tab-panel active">
       <div class="grid">
@@ -309,16 +823,20 @@
               <tbody id="actTableBody"><tr><td colspan="3" class="muted" style="text-align:center;">Waiting for data...</td></tr></tbody>
             </table>
           </div>
-          <div class="card-head" style="margin-top:16px;">
-            <h2>استثناءات الداتا الفعلية</h2>
-            <span class="badge">إجمالي الاستثناءات: <span id="actExceptionsCount">0</span></span>
-          </div>
-          <div class="mini-table-shell">
-            <table>
-              <thead><tr><th>Seller</th><th>Status</th><th>Source</th><th>Raw Line</th></tr></thead>
-              <tbody id="actExceptionsBody"><tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr></tbody>
-            </table>
-          </div>
+          <details class="exceptions-details" open>
+            <summary class="exceptions-summary">
+              <span>استثناءات الداتا الفعلية (إجازة / مرتجع / تأجيل / مش جاهز)</span>
+              <span class="badge">إجمالي الاستثناءات: <span id="actExceptionsCount">0</span></span>
+            </summary>
+            <div class="exceptions-body">
+              <div class="mini-table-shell">
+                <table>
+                  <thead><tr><th>Seller</th><th>Status</th><th>Source</th><th>Raw Line</th></tr></thead>
+                  <tbody id="actExceptionsBody"><tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </details>
           <div class="row">
             <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. مطابقة ذكية وتحديث الناتج</button>
           </div>
@@ -378,13 +896,38 @@
       </div>
     </div>
 
-    <div id="errorBox" class="error"></div>
-    <div id="noteBox" class="status-note"></div>
+        <div id="errorBox" class="error"></div>
+        <div id="noteBox" class="status-note"></div>
+      </div>
+    </main>
   </div>
 
   <script>
     (() => {
       const PINNED_KEY = "shipment_extractor_pinned_key_v1";
+      const THEME_KEY = "shipment_extractor_theme_v1";
+      function applyTheme(theme) {
+        const mode = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", mode);
+        try { localStorage.setItem(THEME_KEY, mode); } catch {}
+        const btn = $("themeToggleBtn");
+        if (btn) btn.textContent = mode === "dark" ? "وضع فاتح" : "وضع داكن";
+      }
+      applyTheme(localStorage.getItem(THEME_KEY) || "light");
+      document.addEventListener("click", (e) => {
+        const tBtn = e.target.closest("#themeToggleBtn");
+        if (tBtn) {
+          const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          applyTheme(cur === "dark" ? "light" : "dark");
+          if (typeof renderFinal === "function") renderFinal();
+          return;
+        }
+        const tabBtn = e.target.closest(".tab-btn");
+        if (tabBtn && tabBtn.dataset.tab) {
+          openTab(tabBtn.dataset.tab);
+          if (typeof saveState === "function") saveState(true);
+        }
+      });
       const STATE_KEY = "shipment_extractor_saved_state_v1";
       const MODEL = "gemini-3.5-flash-lite";
       const BATCH_SIZE = 3;
@@ -443,6 +986,13 @@
         el.textContent = text;
       };
 
+      window.addEventListener("error", (ev) => {
+        const box = document.getElementById("errorBox");
+        if (box) {
+          box.textContent = "خطأ في الصفحة: " + (ev.message || "Unknown error");
+          box.style.display = "block";
+        }
+      });
       const showError = (msg) => {
         if (!errorBox) return;
         errorBox.textContent = msg;
@@ -1192,7 +1742,8 @@
         if ($("actExceptionsCount")) $("actExceptionsCount").textContent = String(actualExceptions.length);
         if ($("actTotalQty")) $("actTotalQty").textContent = String(total);
         setPill("actDashStatus", actualRows.length ? "done" : "waiting", actualRows.length ? "Done" : "Waiting");
-        setPill("courierBoxBadge", actualCourierCount > 0 ? "done" : "waiting", actualCourierCount > 0 ? "done" : "waiting");
+        const hasCourierActivity = actualCourierCount > 0 || actualExceptions.some((r) => r.source === "Courier");
+        setPill("courierBoxBadge", hasCourierActivity ? "done" : "waiting", hasCourierActivity ? "done" : "waiting");
 
         const knownSheetCount = Number.isInteger(sheetEntriesCount)
           ? sheetEntriesCount
@@ -1308,7 +1859,10 @@
         });
         const rowHtml = (r) => {
           const cells = rowToCells(r);
-          const cls = cells[3] === "Collected" ? "color:#166534;background:#f0fdf4;" : "color:#991b1b;background:#fef2f2;";
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          const cls = cells[3] === "Collected"
+            ? (isDark ? "color:#86efac;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.3);" : "color:#1f6b49;background:#e8f5ee;border:1px solid #b7dec9;")
+            : (isDark ? "color:#fca5a5;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.3);" : "color:#991b1b;background:#fef2f2;border:1px solid #fecaca;");
           return "<tr>" + cells.map((c, i) => i === 3
             ? `<td><span style="${cls}padding:2px 8px;border-radius:999px;font-weight:700;">${esc(c)}</span></td>`
             : `<td>${esc(c)}</td>`).join("") + "</tr>";
