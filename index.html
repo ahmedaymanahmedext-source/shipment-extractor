@@ -359,6 +359,19 @@
     <div id="tab3" class="tab-panel">
       <div class="card">
         <div class="card-head">
+          <h2>نسخ موحّد: كل الداش بوردز</h2>
+          <span class="badge">FM + الداتا المضافة + الاستثناءات + Collected + Not Collected</span>
+        </div>
+        <div class="row" style="margin-top:0;margin-bottom:6px;">
+          <button type="button" class="btn btn-primary" id="copyAllDashBtn">نسخ كل الداش بوردز</button>
+          <button type="button" class="btn btn-secondary" id="toggleAllDashTextBtn">عرض النص الكامل</button>
+        </div>
+        <div class="muted" id="allDashSummary"></div>
+        <div id="allDashTextView" class="output-box"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <h2>فحص صحة الأرقام</h2>
         </div>
         <div id="checkBox"></div>
@@ -1565,6 +1578,7 @@
         setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
         if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
         if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
+        if (typeof updateAllDashSummary === "function") updateAllDashSummary();
         renderActual();
         renderChecks();
         renderManualLinks();
@@ -2014,13 +2028,13 @@
         el.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       }
 
-      function bindCopy(btnId, getText, getCount, viewId, label) {
+      function bindCopy(btnId, getText, getCount, viewId, label, emptyMsg) {
         const btn = $(btnId);
         if (!btn) return;
         btn.onclick = async () => {
           const text = getText(); // built from the full array, not from the visible table
           const count = getCount();
-          if (!count) return showError("مفيش بيانات للنسخ. اضغط مطابقة الأول.");
+          if (!count) return showError(emptyMsg || "مفيش بيانات للنسخ. اضغط مطابقة الأول.");
           if ($(viewId)) $(viewId).textContent = text;
           if (await copyTextRobust(text)) {
             showNote(`تم نسخ ${label} كاملًا: ${count} صف.`);
@@ -2034,6 +2048,62 @@
       bindCopy("copyDash1Btn", dash1ToTsv, () => dash1Rows.length, "dash1TextView", "جدول 1");
       bindCopy("copyDash2Btn", dash2ToTsv, () => dash2Rows.length, "dash2TextView", "جدول 2");
       bindCopy("fmCopyBtn", fmToTsv, () => fmRows.length, "fmTextView", "جدول FM");
+
+      // ===== Unified copy: every dashboard in one text block (built from the full arrays, never from the DOM) =====
+      const actualToTsv = () => {
+        const fmByKey = new Map();
+        fmRows.forEach((r) => { const k = normalizeSeller(r.sellerName); if (k && !fmByKey.has(k)) fmByKey.set(k, r.sellerName); });
+        return [
+          "Seller Name\tActual\tSource\tMatched FM Seller",
+          ...actualRows.map((r) => {
+            const hit = fmByKey.get(normalizeSeller(r.sellerName));
+            return [en(r.sellerName), r.actual, r.source, hit ? en(hit) : (fmRows.length ? "Not in FM" : "")]
+              .map(cleanTsvValue).join("\t");
+          })
+        ].join("\n");
+      };
+      const exceptionsToTsv = () =>
+        [
+          "Seller\tStatus\tSource\tRaw Line",
+          ...actualExceptions.map((r) => [en(r.sellerName), r.status, r.source, r.rawLine].map(cleanTsvValue).join("\t"))
+        ].join("\n");
+
+      const allDashSections = () => [
+        { title: "داش بورد FM المستخرجة", rows: fmRows.length, tsv: fmToTsv },
+        { title: "داش بورد الداتا المضافة", rows: actualRows.length, tsv: actualToTsv },
+        { title: "استثناءات الداتا الفعلية", rows: actualExceptions.length, tsv: exceptionsToTsv },
+        { title: "داش بورد 1: Collected", rows: dash1Rows.length, tsv: dash1ToTsv },
+        { title: "داش بورد 2: Not Collected", rows: dash2Rows.length, tsv: dash2ToTsv }
+      ];
+      const allDashTotal = () => allDashSections().reduce((n, x) => n + x.rows, 0);
+      const allDashToText = () =>
+        allDashSections()
+          .map((x) => `=== ${x.title} (${x.rows} صف) ===\n${x.tsv()}`)
+          .join("\n\n");
+      const updateAllDashSummary = () => {
+        const el = $("allDashSummary");
+        if (el) el.textContent = allDashSections().map((x) => `${x.title}: ${x.rows}`).join(" • ");
+      };
+
+      bindCopy(
+        "copyAllDashBtn", allDashToText, allDashTotal, "allDashTextView", "كل الداش بوردز",
+        "مفيش بيانات في أي داش بورد للنسخ."
+      );
+      if ($("copyAllDashBtn")) {
+        const baseClick = $("copyAllDashBtn").onclick;
+        $("copyAllDashBtn").onclick = async (e) => { updateAllDashSummary(); return baseClick(e); };
+      }
+      if ($("toggleAllDashTextBtn")) {
+        $("toggleAllDashTextBtn").onclick = () => {
+          const el = $("allDashTextView");
+          if (!el) return;
+          const show = el.style.display !== "block";
+          if (show) { el.textContent = allDashToText(); updateAllDashSummary(); }
+          el.style.display = show ? "block" : "none";
+          $("toggleAllDashTextBtn").textContent = show ? "إخفاء النص الكامل" : "عرض النص الكامل";
+        };
+      }
+      updateAllDashSummary();
 
       if ($("toggleDash1TextBtn")) {
         $("toggleDash1TextBtn").onclick = () => {
