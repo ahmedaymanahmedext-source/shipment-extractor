@@ -1012,11 +1012,15 @@
         if (noteBox) noteBox.style.display = "none";
       };
 
-      const getApiKey = () => (apiKeyInput?.value || localStorage.getItem(PINNED_KEY) || "").trim();
+      const readPinnedKey = () => {
+        try { return localStorage.getItem(PINNED_KEY) || window.__MEM_PINNED_KEY || ""; }
+        catch { return window.__MEM_PINNED_KEY || ""; }
+      };
+      const getApiKey = () => (apiKeyInput?.value || readPinnedKey() || "").trim();
 
       function updateKeyStatus() {
         if (!pinKeyBtn || !keyStatus) return;
-        const pinned = (localStorage.getItem(PINNED_KEY) || "").trim();
+        const pinned = (readPinnedKey() || "").trim();
         pinKeyBtn.className = pinned ? "btn btn-ok" : "btn btn-primary";
         pinKeyBtn.textContent = pinned ? "مثبّت ✓" : "تثبيت المفتاح";
         keyStatus.textContent = pinned
@@ -1024,7 +1028,7 @@
           : `الصق مفتاح Gemini API (AIza...) واضغط تثبيت. • ${MODEL}`;
       }
 
-      const savedKey = localStorage.getItem(PINNED_KEY) || "";
+      const savedKey = readPinnedKey();
       if (apiKeyInput && savedKey) apiKeyInput.value = savedKey;
       updateKeyStatus();
 
@@ -1036,21 +1040,32 @@
         };
       }
 
-      if (pinKeyBtn && apiKeyInput) {
-        pinKeyBtn.onclick = () => {
-          clearMsg();
-          const k = apiKeyInput.value.trim();
-          if (!k) return showError("اكتب المفتاح أولاً.");
+      function handlePinKey(e) {
+        if (e) e.preventDefault();
+        clearMsg();
+        const inp = document.getElementById("apiKeyInput");
+        const k = (inp ? inp.value : "").trim();
+        if (!k) {
+          showError("اكتب المفتاح أولاً.");
+          return;
+        }
+        try {
           localStorage.setItem(PINNED_KEY, k);
-          updateKeyStatus();
-          showNote("تم تثبيت المفتاح.");
-        };
+        } catch (err) {
+          window.__MEM_PINNED_KEY = k;
+        }
+        updateKeyStatus();
+        showNote("تم تثبيت المفتاح.");
+      }
+      if (pinKeyBtn && apiKeyInput) {
+        pinKeyBtn.onclick = handlePinKey;
+        pinKeyBtn.addEventListener("click", handlePinKey);
       }
 
       if ($("clearKeyBtn")) {
         $("clearKeyBtn").onclick = () => {
           clearMsg();
-          localStorage.removeItem(PINNED_KEY);
+          try { localStorage.removeItem(PINNED_KEY); } catch {} delete window.__MEM_PINNED_KEY;
           if (apiKeyInput) apiKeyInput.value = "";
           updateKeyStatus();
           showNote("تم مسح المفتاح.");
@@ -1171,16 +1186,23 @@
         const input = $(inputId);
         const drop = $(dropId);
         if (pick && input) {
-          pick.onclick = (e) => {
+          input.style.display = "none";
+          const triggerPick = (e) => {
             e.preventDefault();
-            input.value = "";
+            e.stopPropagation();
+            try { input.value = ""; } catch {}
+            if (typeof input.showPicker === "function") {
+              try { input.showPicker(); return; } catch {}
+            }
             input.click();
           };
-          input.onchange = (e) => {
+          pick.onclick = triggerPick;
+          pick.addEventListener("click", triggerPick);
+          input.addEventListener("change", (e) => {
             const files = Array.from(e.target.files || []);
-            input.value = "";
+            try { e.target.value = ""; } catch {}
             if (files.length) onFiles(files);
-          };
+          });
         }
         if (drop) {
           ["dragenter", "dragover"].forEach((ev) =>
@@ -2243,6 +2265,12 @@
         input.addEventListener("input", scheduleLiveActualUpdate);
         input.addEventListener("change", scheduleLiveActualUpdate);
       });
+
+      document.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest("#pinKeyBtn")) {
+          handlePinKey(e);
+        }
+      }, true);
 
       loadState();
 
