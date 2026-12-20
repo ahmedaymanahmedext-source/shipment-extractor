@@ -319,16 +319,26 @@
             <span id="actDashStatus" class="pill waiting">Waiting</span>
           </div>
           <div class="mini-kpis">
-            <div class="kpi"><div class="val" id="actCourierCount">0</div><div class="lbl">من المندوب</div></div>
+            <div class="kpi"><div class="val" id="actCourierCount">0</div><div class="lbl">أسطر المندوب المحسوبة</div></div>
             <div class="kpi"><div class="val" id="actIgnoredReturns">0</div><div class="lbl">مرتجع مستبعد</div></div>
             <div class="kpi"><div class="val" id="actTotalQty">0</div><div class="lbl">إجمالي الفعلي</div></div>
           </div>
+          <div id="actAuditSummary"></div>
           <div class="mini-table-shell">
             <table>
               <thead><tr><th>Seller Name</th><th>Actual</th><th>Source</th><th>Matched FM Seller</th></tr></thead>
               <tbody id="actTableBody"><tr><td colspan="4" class="muted" style="text-align:center;">Waiting for data...</td></tr></tbody>
             </table>
           </div>
+          <details style="margin-top:14px;">
+            <summary id="actAuditTitle" style="cursor:pointer;font-weight:700;font-size:12px;">تفاصيل كل سطر (0)</summary>
+            <div class="mini-table-shell" style="margin-top:10px;">
+              <table>
+                <thead><tr><th>Source</th><th>Line</th><th>Result</th></tr></thead>
+                <tbody id="actAuditBody"><tr><td colspan="3" class="muted" style="text-align:center;">لا توجد أسطر</td></tr></tbody>
+              </table>
+            </div>
+          </details>
           <div class="card-head" style="margin-top:16px;">
             <h2>استثناءات الداتا الفعلية</h2>
             <span class="badge">إجمالي الاستثناءات: <span id="actExceptionsCount">0</span></span>
@@ -443,6 +453,7 @@
       let dash1Rows = [];
       let dash2Rows = [];
       let saveTimer = null;
+      let actualAudit = [];        // every non-empty input line and what happened to it
       let actualUnparsed = [];     // lines that contain a number but could not be understood
       let multiRouteWarnings = []; // sellers with more than one FM route
       let fmBaseRows = [];         // FM rows restored from a previous session (their images are no longer in memory)
@@ -625,6 +636,9 @@
           fmHashes.clear();
           actualHashes.clear();
           fmBaseRows = [];
+          localStorage.removeItem(EN_KEY);
+          enMap = {};
+          triedEn.clear();
           queuedFm.clear();
           if ($("fmDupInfo")) $("fmDupInfo").textContent = "";
           fmFiles = [];
@@ -966,7 +980,7 @@
       }
 
       const fmToTsv = () =>
-        ["Seller Name\tRoute\tShipment Count", ...fmRows.map((r) => `${r.sellerName}\t${r.route}\t${r.shipmentCount}`)].join("\n");
+        ["Seller Name\tRoute\tShipment Count", ...fmRows.map((r) => `${en(r.sellerName)}\t${r.route}\t${r.shipmentCount}`)].join("\n");
 
       function renderFm() {
         const tbody = $("fmTableBody");
@@ -978,7 +992,7 @@
                 .map((r) => {
                   sum += Number(r.shipmentCount || 0);
                   if (r.route) routes.add(r.route);
-                  return `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.route)}</td><td>${esc(r.shipmentCount)}</td></tr>`;
+                  return `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.route)}</td><td>${esc(r.shipmentCount)}</td></tr>`;
                 })
                 .join("")
             : `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>`;
@@ -1013,6 +1027,7 @@
           'Extract FM rows from EACH image in order. ' +
           'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
+          '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
           'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
 
         while (activeJob.queue.length) {
@@ -1066,6 +1081,7 @@
         failedIndices = Array.from(nextFailed);
         updateRetryBtn();
         rebuildFm();
+        scheduleTranslate();
         saveState(true);
         if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة`;
         if ($("fmExtractBtn")) $("fmExtractBtn").disabled = false;
@@ -1136,6 +1152,13 @@
       try { routeOverrides = JSON.parse(localStorage.getItem(ROUTE_OVR_KEY) || "{}") || {}; } catch { routeOverrides = {}; }
       const persistRoutes = () => { try { localStorage.setItem(ROUTE_OVR_KEY, JSON.stringify(routeOverrides)); } catch {} };
 
+      // Arabic seller name -> English name (filled by Gemini once, then remembered)
+      const EN_KEY = "shipment_extractor_en_names_v1";
+      let enMap = {};
+      try { enMap = JSON.parse(localStorage.getItem(EN_KEY) || "{}") || {}; } catch { enMap = {}; }
+      const persistEn = () => { try { localStorage.setItem(EN_KEY, JSON.stringify(enMap)); } catch {} };
+      const hasArabic = (s) => /[\u0600-\u06FF]/.test(String(s ?? ""));
+
       const cleanName = (value) => String(value ?? "")
         .normalize("NFKC")
         .toLowerCase()
@@ -1147,8 +1170,26 @@
         .replace(/\s+/g, " ")
         .trim();
 
+      function canonicalOf(name) {
+        const k = cleanName(name);
+        for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
+          if (aliases.some((alias) => cleanName(alias) === k)) return canonical;
+        }
+        return null;
+      }
+
+      // The name as it must appear in every table: English only. Arabic names use the saved translation.
+      function en(name) {
+        const s = String(name ?? "").trim();
+        if (!s || !hasArabic(s)) return s;
+        const k = cleanName(s);
+        if (enMap[k]) return enMap[k];
+        const c = canonicalOf(s);
+        return c ? c.charAt(0).toUpperCase() + c.slice(1) : s;
+      }
+
       function baseKey(name) {
-        const key = cleanName(name);
+        const key = cleanName(en(name));
         if (!key) return "";
         for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
           if (aliases.some((alias) => cleanName(alias) === key)) return cleanName(canonical);
@@ -1165,7 +1206,8 @@
         ["إجازة", /إجازة|اجازة|\b(?:vacation|on\s+leave|day\s+off)\b/i],
         ["مش جاهز", /مش\s+جاهز|غير\s+جاهز|\b(?:not\s+ready|pending)\b/i],
         ["مرتجع", /مرتجع|\b(?:return|rtn)\b/i],
-        ["تأجيل", /تأجيل|تاجيل|\b(?:postpone|delay)\b/i]
+        ["تأجيل", /تأجيل|تاجيل|\b(?:postpone|delay)\b/i],
+        ["تسليم", /تسليم|تسلیم|سلمت|سلمنا/]
       ];
 
       function normalizeActualLine(line) {
@@ -1182,29 +1224,35 @@
         return match ? match[0] : null;
       }
 
+      // keeps only the name: drops numbers, punctuation and words like تسليم / استلام / اوردر / received
+      function stripNoiseWords(text) {
+        return normalizeActualLine(text)
+          .replace(/[=:：()\[\]{}|•*_،,;؛]+/g, " ")
+          .replace(/(^|\s)[-–—]+(?=\s|$)/g, " ")
+          .split(/\s+/)
+          .filter((w) => w && !/^\d+$/.test(w) && !QTY_NOISE.has(w.toLowerCase()))
+          .join(" ")
+          .trim();
+      }
+
       function actualExceptionSeller(line) {
         let text = normalizeActualLine(line);
         actualExceptionPatterns.forEach(([, pattern]) => {
           text = text.replace(new RegExp(pattern.source, "gi"), " ");
         });
-        return text
-          .replace(/تم\s+استلام\s*/g, " ")
-          .replace(/\b\d+\b/g, " ")
-          .replace(/(?:اوردرات|اوردر|طلبات|طلب|شحنات|شحنة|شحنه)|\borders?\b/gi, " ")
-          .replace(/^[\s:,;\t\-–—]+|[\s:,;\t\-–—]+$/g, "")
-          .replace(/\s+/g, " ")
-          .trim();
+        return stripNoiseWords(text);
       }
 
       // words that only describe the quantity ("received 5 orders from X") and are not part of the seller name
-      const QTY_NOISE = new Set(["تم","استلام","استلمت","استلمنا","استلمه","استلمها","جبت","جاب","جابت","جبنا","جايب","جيب","وصل","وصلت","عدد","كام","من","مع","اوردر","اوردرات","اورد","طلب","طلبات","شحنه","شحنة","شحنات","قطعه","قطعة","قطع","order","orders","pcs","pc","shipment","shipments","received","receive","got","count","qty","quantity"]);
+      const QTY_NOISE = new Set(["تم","استلام","استلمت","استلمنا","استلمه","استلمها","استلم","مستلم","جبت","جاب","جابت","جبنا","جايب","جيب","وصل","وصلت","عدد","كام","من","مع","اوردر","اوردرات","اورد","اوردره","الاوردرات","طلب","طلبات","طلبيه","طلبية","الطلبات","شحنه","شحنة","شحنات","الشحنات","قطعه","قطعة","قطع","تسليم","تسلم","تسلمت","سلمت","سلمنا","سلم","مرتجع","مرتجعات","سيلر","سلر","السيلر","المندوب","مندوب","عميل","الاسم","اسم","رقم","اضافي","اضافه","اضافية","زياده","زيادة","كمان","تاني","دلوقتي","النهارده","اليوم","ده","دي","دا","فقط","بس","حوالي","تقريبا","لدي","لدى","عند","الى","الي","على","عن","order","orders","pcs","pc","shipment","shipments","received","receive","receiving","got","count","qty","quantity","delivered","delivery","deliver","returned","return","returns","collected","collect","picked","pickup","seller","sellers","from"]);
       const QTY_ADJ = new Set(["استلام","استلمت","استلمنا","استلمه","استلمها","جبت","جاب","جابت","جبنا","عدد","اوردر","اوردرات","اورد","طلب","طلبات","شحنه","شحنة","شحنات","قطعه","قطعة","قطع","order","orders","pcs","pc","shipment","shipments","received","receive","got","qty"]);
       const IGNORE_NAME = /^(?:grand\s*total|total|sum|الاجمالي|اجمالي|المجموع|مجموع|الكل)$/i;
-      // removes only the returned quantity: "X 5 مرتجع 2" -> "X 5", "2 مرتجع X 5" -> "X 5"
+      // removes only the returned quantity: "X 5 مرتجع 2" -> "X 5", "7 اوردرات مرتجع X" -> "X", "2 مرتجع X 5" -> "X 5"
       const RETURN_WORD = "(?:مرتجع(?:ات)?|\\b(?:returns?|rtn)\\b)";
+      const COUNT_GAP = "(?:\\s+(?:اوردر(?:ات)?|اورد|طلب(?:ات)?|شحن(?:ه|ة|ات)|قطع(?:ه|ة)?|orders?|pcs?|shipments?))*";
       const stripReturn = (s) => {
         let out = s.replace(new RegExp(RETURN_WORD + "\\s*\\d+", "gi"), " ");
-        if (out === s) out = s.replace(new RegExp("\\d+\\s*" + RETURN_WORD, "gi"), " ");
+        if (out === s) out = s.replace(new RegExp("\\d+" + COUNT_GAP + "\\s*" + RETURN_WORD, "gi"), " ");
         return out.replace(new RegExp(RETURN_WORD, "gi"), " ");
       };
       const DATE_LIKE = /^\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4}$/;
@@ -1241,6 +1289,7 @@
         const map = new Map();
         actualExceptions = [];
         actualUnparsed = [];
+        actualAudit = [];
         actualCourierCount = 0;
         let sheetEntriesCount = 0;
 
@@ -1257,14 +1306,15 @@
 
         const processLine = (line, source) => {
           if (!line.trim()) return;
+          const audit = (kind, result) => actualAudit.push({ source, line, kind, result });
           let work = line;
           const status = classifyException(line);
           if (status) {
             actualExceptions.push({ sellerName: actualExceptionSeller(line), status, source, rawLine: line });
-            if (status !== "مرتجع") return; // not ready / on leave / postponed: nothing was collected
-            // a return line may also carry the received quantity ("X 5 مرتجع 2"): keep the 5, drop the return part
+            if (status !== "مرتجع") { audit("exception", `⏸ ${status}: مش محسوب`); return; } // not ready / leave / postponed / delivery
+            // a return line may also carry a received quantity ("X 5 مرتجع 2"): keep the 5, drop the return part
             work = stripReturn(normalizeActualLine(line));
-            if (!/\d/.test(work)) return;
+            if (!/\d/.test(work)) { audit("return", "↩ مرتجع: مستبعد"); return; }
           }
           let found = null;
           if (source === "Sheet") {
@@ -1275,19 +1325,22 @@
               let qi = -1;
               for (let i = cols.length - 1; i >= 0; i--) if (isQty(cols[i])) { qi = i; break; }
               const ni = cols.findIndex((c, i) => i !== qi && /\p{L}/u.test(c) && !DATE_LIKE.test(c));
-              if (qi >= 0 && ni >= 0) found = { sellerName: cols[ni], qty: Number(cols[qi]) };
+              if (qi >= 0 && ni >= 0) found = { sellerName: stripNoiseWords(cols[ni]), qty: Number(cols[qi]) };
+              if (found && !found.sellerName) found = null;
             }
             if (!found) found = parseActualQuantityLine(t);
           } else {
             found = parseActualQuantityLine(work);
           }
-          if (found && IGNORE_NAME.test(found.sellerName.trim())) return; // "Grand Total" style rows
+          if (found && IGNORE_NAME.test(found.sellerName.trim())) { audit("ignored", "– إجمالي: اتجاهل"); return; } // "Grand Total" style rows
           if (found && add(found.sellerName, found.qty, source)) {
             if (source === "Sheet") sheetEntriesCount++;
             else actualCourierCount++;
+            audit("counted", `${status ? "↩ المرتجع اتشال، " : ""}✓ ${en(found.sellerName)} = ${found.qty}`);
             return;
           }
-          if (/\d/.test(work)) actualUnparsed.push({ source, line });
+          if (/\d/.test(work)) { actualUnparsed.push({ source, line }); audit("unparsed", "✗ مش مفهوم: مش محسوب"); return; }
+          audit("ignored", "– بدون رقم: اتجاهل");
         };
 
         ($("courierArabicPaste")?.value || "").split(/\r?\n/).forEach((l) => processLine(l, "Courier"));
@@ -1309,9 +1362,9 @@
                 .map((r) => {
                   const hit = fmByKey.get(normalizeSeller(r.sellerName));
                   const match = fmRows.length
-                    ? (hit ? `<span class="chip chip-ok">✓ ${esc(hit)}</span>` : '<span class="chip chip-bad">✗ مش في FM</span>')
+                    ? (hit ? `<span class="chip chip-ok">✓ ${esc(en(hit))}</span>` : '<span class="chip chip-bad">✗ مش في FM</span>')
                     : "";
-                  return `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.actual)}</td><td>${esc(r.source)}</td><td>${match}</td></tr>`;
+                  return `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.actual)}</td><td>${esc(r.source)}</td><td>${match}</td></tr>`;
                 })
                 .join("")
             : `<tr><td colspan="4" class="muted" style="text-align:center;">Waiting for data...</td></tr>`;
@@ -1320,10 +1373,30 @@
         if (exceptionsBody) {
           exceptionsBody.innerHTML = actualExceptions.length
             ? actualExceptions
-                .map((r) => `<tr><td>${esc(r.sellerName)}</td><td>${esc(r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`)
+                .map((r) => `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`)
                 .join("")
             : `<tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr>`;
         }
+        const cnt = (k) => actualAudit.filter((x) => x.kind === k).length;
+        const sumBox = $("actAuditSummary");
+        if (sumBox) {
+          if (!actualAudit.length) sumBox.innerHTML = "";
+          else {
+            const parts = [`${cnt("counted")} اتحسب (اتجمعوا في ${actualRows.length} سيلر)`];
+            if (cnt("return")) parts.push(`${cnt("return")} مرتجع مستبعد`);
+            if (cnt("exception")) parts.push(`${cnt("exception")} استثناء (إجازة/مش جاهز/تأجيل/تسليم)`);
+            if (cnt("unparsed")) parts.push(`${cnt("unparsed")} مش مفهوم`);
+            if (cnt("ignored")) parts.push(`${cnt("ignored")} بدون رقم/إجمالي`);
+            sumBox.innerHTML = `<div class="check check-${cnt("unparsed") ? "bad" : "ok"}">${actualAudit.length} سطر = ${parts.join(" + ")}</div>`;
+          }
+        }
+        const auditBody = $("actAuditBody");
+        if (auditBody) {
+          auditBody.innerHTML = actualAudit.length
+            ? actualAudit.map((x) => `<tr><td>${esc(x.source)}</td><td>${esc(x.line)}</td><td>${esc(x.result)}</td></tr>`).join("")
+            : '<tr><td colspan="3" class="muted" style="text-align:center;">لا توجد أسطر</td></tr>';
+        }
+        if ($("actAuditTitle")) $("actAuditTitle").textContent = `تفاصيل كل سطر (${actualAudit.length})`;
         const ub = $("actUnparsedBox");
         if (ub) {
           ub.style.display = actualUnparsed.length ? "block" : "none";
@@ -1382,8 +1455,8 @@
         const reasonByKey = new Map();
         actualExceptions.forEach((e) => {
           const k = normalizeSeller(e.sellerName);
-          if (!k || e.status === "مرتجع" || reasonByKey.has(k)) return;
-          reasonByKey.set(k, EXC_REASON[e.status] || e.status);
+          if (!k || !EXC_REASON[e.status] || reasonByKey.has(k)) return;
+          reasonByKey.set(k, EXC_REASON[e.status]);
         });
         const map = new Map();
         actualRows.forEach((r) => {
@@ -1416,7 +1489,7 @@
             remaining -= give;
           });
           if (rows.length > 1 && m && Number(m.actual) > 0) {
-            multiRouteWarnings.push(`${rows[0].sellerName}: له ${rows.length} Routes. الفعلي (${m.actual}) اتوزع بالترتيب على الـ Routes، راجع التوزيع.`);
+            multiRouteWarnings.push(`${en(rows[0].sellerName)}: له ${rows.length} Routes. الفعلي (${m.actual}) اتوزع بالترتيب على الـ Routes، راجع التوزيع.`);
           }
         });
         fmRows.forEach((fm) => {
@@ -1426,7 +1499,7 @@
           const collected = act > 0;
           const row = {
             date: dateVal,
-            seller: fm.sellerName,
+            seller: en(fm.sellerName),
             fmCount,
             status: collected ? "Collected" : "Not Collected",
             reason: collected ? "" : (reasonByKey.get(k) || ""),
@@ -1441,11 +1514,11 @@
           if (!seen.has(key) && Number(act.actual || 0) > 0) {
             dash1Rows.push({
               date: dateVal,
-              seller: act.sellerName,
+              seller: en(act.sellerName),
               fmCount: 0,
               status: "Collected",
               reason: "",
-              route: routeOverrides[key] || "Extra",
+              route: routeOverrides[key] || "VPU Nozha",
               actual: Number(act.actual || 0),
               variance: Number(act.actual || 0),
               notCollectedReason: ""
@@ -1527,11 +1600,11 @@
         const notCollectedNames = [...new Set(dash2Rows.map((r) => r.seller))];
         const lookalikes = extras.map((r) => ({ r, s: suggestionsFor(r.seller, notCollectedNames).filter((x) => x.sc >= 0.6)[0] })).filter((x) => x.s);
         if (lookalikes.length) {
-          html += line("bad", `✗ ${lookalikes.length} اسم وصل فعلياً (Extra) وشكله نفس سيلر لم يُستلم من FM. لو هو نفسه اربطهم من كارت "تحديد Route" تحت:<br>` +
+          html += line("bad", `✗ ${lookalikes.length} اسم وصل فعلياً ومش مربوط وشكله نفس سيلر لم يُستلم من FM. لو هو نفسه اربطهم من كارت "تحديد Route" تحت:<br>` +
             lookalikes.map((x) => `• "${esc(x.r.seller)}" ↔ "${esc(x.s.name)}"`).join("<br>"));
         }
         if (extras.length) {
-          html += line("warn", `⚠ ${extras.length} اسم وصل فعلياً ومش في FM (Extra): ${extras.map((r) => esc(r.seller)).join(" ، ")}`);
+          html += line("warn", `⚠ ${extras.length} اسم وصل فعلياً ومش في FM (اتحطوا على VPU Nozha): ${extras.map((r) => esc(r.seller)).join(" ، ")}`);
         }
         multiRouteWarnings.forEach((w) => { html += line("warn", "⚠ " + esc(w)); });
         const returns = actualExceptions.filter((e) => e.status === "مرتجع").length;
@@ -1659,9 +1732,77 @@
         return added;
       }
 
+      // ===== Arabic names -> English (Gemini, remembered) =====
+      let translating = false;
+      let translateTimer = null;
+      const triedEn = new Set();
+
+      function pendingArabicNames() {
+        const names = new Set();
+        const add = (n) => {
+          const s = String(n ?? "").trim();
+          if (s && hasArabic(s) && !enMap[cleanName(s)] && !canonicalOf(s) && !triedEn.has(s)) names.add(s);
+        };
+        fmRows.forEach((r) => add(r.sellerName));
+        actualRows.forEach((r) => add(r.sellerName));
+        actualExceptions.forEach((e) => add(e.sellerName));
+        return [...names];
+      }
+
+      function refreshAll() {
+        parseActual();
+        renderFm();
+        reconcile({ parse: false, openTab: false });
+      }
+
+      async function ensureEnglishNames() {
+        if (translating) return;
+        const todo = pendingArabicNames();
+        if (!todo.length) return;
+        if (!getApiKey()) {
+          showNote(`فيه ${todo.length} اسم عربي ومحتاج مفتاح Gemini علشان يتحول لإنجليزي.`);
+          return;
+        }
+        translating = true;
+        try {
+          const known = [...new Set([...fmRows.map((r) => r.sellerName), ...Object.keys(SELLER_ALIASES)].filter((n) => n && !hasArabic(n)))].slice(0, 250);
+          for (let i = 0; i < todo.length; i += 60) {
+            const chunk = todo.slice(i, i + 60);
+            chunk.forEach((n) => triedEn.add(n));
+            const prompt =
+              "You convert Egyptian seller/store names written in Arabic into English for a logistics report.\n" +
+              "Rules:\n- Output ONLY the business name, in English letters. Remove any other word such as received/delivered/returns/orders/seller (تم، استلام، تسليم، مرتجع، اوردر...).\n" +
+              "- If the business is a known brand, use its official English spelling.\n" +
+              "- If the name is the same business as one of the KNOWN English names, use that exact spelling.\n" +
+              "- Otherwise transliterate the sound naturally into English, Title Case.\n- Never output Arabic characters.\n\n" +
+              "KNOWN English names: " + JSON.stringify(known) + "\n\nArabic names:\n" +
+              chunk.map((n, k) => `${k}: ${n}`).join("\n") + "\n\n" +
+              'Return ONLY a JSON array: [{"i":<number>,"en":"<English name>"}]';
+            const parsed = await callGemini([{ text: prompt }]);
+            (Array.isArray(parsed) ? parsed : []).forEach((p) => {
+              const src = chunk[Number(p?.i)];
+              const out = String(p?.en ?? "").trim();
+              if (src && out && !hasArabic(out)) enMap[cleanName(src)] = out;
+            });
+          }
+          persistEn();
+          refreshAll();
+        } catch (e) {
+          showError("فشل تحويل الأسماء للإنجليزي: " + (e?.message || e));
+        } finally {
+          translating = false;
+        }
+      }
+
+      function scheduleTranslate() {
+        clearTimeout(translateTimer);
+        translateTimer = setTimeout(ensureEnglishNames, 1200);
+      }
+
       let smartBusy = false;
       async function smartReconcile() {
         if (smartBusy) return;
+        await ensureEnglishNames();
         reconcile();
         let u = findUnmatchedNames();
         if (!u.fm.length || !u.act.length) return;
@@ -1677,7 +1818,7 @@
           const left = findUnmatchedNames();
           showNote(
             `الـ AI ربط ${n} اسم.` +
-            (left.act.length ? `\nلسه مش مربوط (${left.act.length}): ${left.act.join(" ، ")}\nاربطهم يدوي من "ربط الأسماء يدوي" تحت.` : "\nكل الأسماء اتربطت.")
+            (left.act.length ? `\nلسه مش مربوط (${left.act.length}): ${left.act.map(en).join(" ، ")}\nاربطهم يدوي من "ربط الأسماء يدوي" تحت.` : "\nكل الأسماء اتربطت.")
           );
         } catch (e) {
           reconcile({ parse: false, openTab: false });
@@ -1704,7 +1845,7 @@
         let html = "";
         const notCollected = [...new Set(dash2Rows.map((r) => r.seller))];
         if (manualExtras.length) {
-          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route = Extra). لو الاسم هو نفسه سيلر من FM اضغط "ربط"، وإلا اختار ليه الـ Route (متاح ${box._routeList.length} Route):</p>`;
+          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route بتاعها VPU Nozha تلقائياً). لو الاسم هو نفسه سيلر من FM اضغط "ربط"، وإلا اختار ليه الـ Route (متاح ${box._routeList.length} Route):</p>`;
           manualExtras.forEach((n, i) => {
             const cur = routeOverrides[normalizeSeller(n)] || "";
             const sug = suggestionsFor(n, notCollected).map((s) =>
@@ -1720,7 +1861,7 @@
         const learned = Object.entries(aiAliases);
         if (learned.length) {
           html += '<p class="muted" style="margin-top:12px;">روابط الأسماء المحفوظة (اضغط × لحذف رابط غلط):</p><div class="row">' +
-            learned.map(([k, v], i) => `<span class="badge">${esc(k)} ← ${esc(v)} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div>";
+            learned.map(([k, v], i) => `<span class="badge">${esc(en(k))} ← ${esc(en(v))} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div>";
         }
         box.innerHTML = html;
       }
@@ -1927,6 +2068,7 @@
         parseActual();
         // Refresh reconciliation silently: never interrupt typing by changing tabs.
         reconcile({ parse: false, openTab: false });
+        scheduleTranslate();
       }
 
       function scheduleLiveActualUpdate() {
@@ -1942,6 +2084,7 @@
       });
 
       loadState();
+      scheduleTranslate();
 
       // Saved textarea text must also be parsed after a refresh, even if an older
       // saved state contains empty actualRows/dash rows.
