@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="light">
+<html lang="en" dir="ltr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTAiIGZpbGw9IiNiOTQxMGMiLz48cGF0aCBkPSJNMTIgMTNoMTZ2MTZIMTJ6TTEyIDE5aDE2TTIwIDEzdjYiIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مستخرج ومطابق بيانات الشحنات</title>
+  <title>Shipment Extractor &amp; Reconciler</title>
+  <!-- ExcelJS from cdnjs. If this CDN is blocked, the Excel button retries from jsDelivr; fully offline use needs a local exceljs.min.js. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <script>
     (() => {
       let theme = "light";
@@ -17,7 +19,7 @@
     })();
   </script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;600;700&display=swap');
     :root, :root[data-theme="light"] {
       color-scheme: light;
       --bg: #f3f5f9; --card: #ffffff; --surface: #edf1f7;
@@ -31,7 +33,9 @@
       --danger: #ae2436; --danger-hover: #8f1b2b;
       --table-head: #26374f; --table-text: #ffffff;
       --shadow: 0 6px 24px rgb(26 42 66 / 5%);
-      --focus: #2468cf; --sidebar-width: 294px;
+      --focus: #2468cf; --sidebar-width: 272px;
+      --ease: cubic-bezier(.2,.7,.2,1); --t-fast: .14s; --t: .22s; --shadow-hover: 0 10px 30px rgb(26 42 66 / 10%);
+      --em: #0F5132; --em-text: #0F5132; --gold: #C9A227;
     }
     :root[data-theme="dark"] {
       color-scheme: dark;
@@ -46,59 +50,59 @@
       --danger: #ffc1c7; --danger-hover: #ffdae0;
       --table-head: #293b54; --table-text: #f0f4fb;
       --shadow: 0 6px 24px rgb(0 0 0 / 16%);
-      --focus: #8bb8ff;
+      --focus: #8bb8ff; --shadow-hover: 0 10px 30px rgb(0 0 0 / 28%);
+      --em: #3f9b6e; --em-text: #8fd9b0; --gold: #C9A227;
     }
     *, *::before, *::after { box-sizing: border-box; }
     html { scroll-behavior: smooth; scroll-padding-top: 24px; }
-    body { margin: 0; font-family: 'Cairo', Tahoma, Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.7; }
-    .btn, .tab-btn, input, textarea { transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+    body { margin: 0; font-family: 'Inter', 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 14px; background: var(--bg); color: var(--text); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+    body, .sidebar, .kpi, .dropzone, input, textarea, .combo-list, .pill, .badge, .chip {
+      transition: background-color var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+    }
     button, input, textarea { font: inherit; }
     button { touch-action: manipulation; }
-    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 10px; }
     input:focus-visible, textarea:focus-visible { border-color: var(--focus); outline-offset: 1px; }
     .app-layout { min-height: 100vh; }
     .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; width: var(--sidebar-width); padding: 26px 20px; background: var(--sidebar-bg); border-inline-end: 1px solid var(--border); overflow-y: auto; z-index: 60; display: flex; flex-direction: column; gap: 22px; }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand-mark { width: 44px; height: 44px; flex-shrink: 0; background: var(--accent); color: #fff; display: grid; place-items: center; border-radius: 14px; font-size: 23px; font-weight: 800; }
+    .brand { display: flex; align-items: center; gap: 12px; padding-bottom: 4px; }
+    .brand-mark { width: 40px; height: 40px; flex-shrink: 0; background: var(--accent); color: #fff; display: grid; place-items: center; border-radius: 12px; }
+    .brand-mark svg { width: 22px; height: 22px; }
     [data-theme="dark"] .brand-mark { color: #25170f; }
-    .brand strong { display: block; font-size: 16px; }
-    .brand small { display: block; font-size: 11px; color: var(--muted); }
-    .section-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .02em; margin: 0 0 10px; }
+    .brand strong { display: block; font-size: 15px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+    .section-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin: 0 0 10px; }
     .tabs { display: flex; flex-direction: column; gap: 8px; }
-    .tab-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; border: 1px solid transparent; background: transparent; color: var(--muted); padding: 12px; border-radius: 12px; font-size: 12px; font-weight: 700; cursor: pointer; text-align: start; }
-    .tab-number { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 9px; background: var(--surface); color: var(--text); font-size: 13px; }
+    .tab-btn { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; border: 1px solid transparent; background: transparent; color: var(--muted); padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; text-align: start; }
+    .tab-number { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 700; }
+    .tab-number svg { width: 16px; height: 16px; }
+    .nav-sep { border: 0; border-top: 1px solid var(--border); margin: 8px 0 2px; width: 100%; }
     .tab-btn:hover { background: var(--surface); color: var(--text); }
     .tab-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
     .tab-btn.active .tab-number { background: var(--accent); color: #fff; }
     [data-theme="dark"] .tab-btn.active .tab-number { color: #25170f; }
-    .sidebar-tools { border-top: 1px solid var(--border); padding-top: 20px; }
-    .sidebar-tools h2 { font-size: 13px; margin: 0 0 8px; }
-    .key-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    .key-controls .btn { padding: 8px 6px; font-size: 11px; }
-    .key-controls #clearKeyBtn, .key-controls #clearSavedDataBtn { grid-column: 1 / -1; }
-    .sidebar input[type="password"], .sidebar input[type="text"] { width: 100%; min-width: 0; font-size: 11px; direction: ltr; }
-    #keyStatus { overflow-wrap: anywhere; font-size: 10px; }
+    .key-field { display: flex; gap: 8px; }
+    .key-field input { flex: 1; min-width: 0; direction: ltr; }
+    .key-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .key-controls .btn { width: 100%; }
+    #keyStatus { direction: ltr; }
     .theme-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: auto; }
-    .container { margin-inline-start: var(--sidebar-width); padding: 30px clamp(18px, 3vw, 44px); max-width: 1850px; }
+    .theme-toggle span:last-child { color: var(--muted); font-weight: 600; }
+    .container { margin-inline-start: var(--sidebar-width); padding: 28px clamp(18px, 3vw, 44px); max-width: 1850px; }
     .header, .card-head, .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .header { justify-content: space-between; margin-bottom: 22px; }
-    .eyebrow { color: var(--accent); font-weight: 800; font-size: 11px; margin: 0 0 4px; }
-    .header h1 { font-size: clamp(20px, 2vw, 28px); margin: 0; font-weight: 800; }
-    .header-description { color: var(--muted); font-size: 12px; margin: 5px 0 0; }
-    .workspace-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
-    .badge { display: inline-flex; align-items: center; gap: 5px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border); padding: 6px 12px; border-radius: 9px; font-size: 11px; font-weight: 700; }
-    .date-box { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--border); padding: 5px 12px; border-radius: 10px; }
-    .date-box input { border: 0; padding: 3px; }
+    .header { justify-content: space-between; margin-bottom: 24px; gap: 12px 16px; }
+    .header h1 { font-size: clamp(20px, 2vw, 26px); margin: 0; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+    .header-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .badge { display: inline-flex; align-items: center; gap: 5px; height: 30px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border); padding: 0 12px; border-radius: 9px; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
+    .date-box { display: flex; align-items: center; gap: 10px; height: 30px; background: var(--card); border: 1px solid var(--border); padding: 0 12px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--muted); }
+    .date-box input { border: 0; padding: 0; background: transparent; font-size: 12px; height: 100%; }
     .tab-panel { display: none; }
-    .tab-panel.active { display: block; animation: enter .18s ease; }
-    @keyframes enter { from { opacity: .6; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 22px; margin-bottom: 20px; min-width: 0; box-shadow: var(--shadow); }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 20px; min-width: 0; box-shadow: var(--shadow); }
     .grid > .card { margin-bottom: 0; }
-    .card h2 { font-size: 15px; margin: 0; font-weight: 800; }
-    .card-head { justify-content: space-between; margin-bottom: 18px; }
-    .row { margin-top: 14px; font-size: 12px; }
-    .pill { padding: 4px 10px; border-radius: 8px; font-size: 10px; font-weight: 800; border: 1px solid transparent; direction: ltr; }
+    .card h2 { font-size: 15px; margin: 0; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+    .card-head { justify-content: space-between; margin-bottom: 16px; min-height: 30px; }
+    .row { margin-top: 14px; font-size: 13px; }
+    .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 8px; font-size: 11px; font-weight: 700; line-height: 1; border: 1px solid transparent; direction: ltr; white-space: nowrap; }
     .pill.waiting { background: var(--wait-bg); color: var(--wait-text); }
     .pill.working { background: var(--work-bg); color: var(--work-text); }
     .pill.done { background: var(--ok-bg); color: var(--ok-text); }
@@ -107,9 +111,8 @@
     .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
     .upload-symbol { display: grid; place-items: center; margin: 0 auto 12px; width: 48px; height: 48px; border-radius: 14px; background: var(--card); color: var(--accent); }
     .upload-symbol svg { width: 25px; height: 25px; }
-    .dropzone p { font-size: 13px; }
-    .dropzone .muted { display: block; margin-bottom: 14px; font-size: 11px; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border: 1px solid transparent; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .dropzone p { font-size: 14px; margin: 0 0 14px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 1px solid transparent; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap; user-select: none; }
     .btn-primary { background: var(--accent); color: #fff; }
     [data-theme="dark"] .btn-primary { color: #25170f; }
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); box-shadow: var(--shadow); }
@@ -119,7 +122,7 @@
     .btn-danger:hover:not(:disabled) { color: var(--danger-hover); border-color: var(--danger); }
     .btn-ok { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-text); }
     .btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
-    input[type="password"], input[type="text"], input[type="date"], textarea { background: var(--card); color: var(--text); padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+    input[type="password"], input[type="text"], input[type="date"], textarea { background: var(--card); color: var(--text); padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
     input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     input[type="password"], input[type="text"] { flex: 1; min-width: 0; }
     input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
@@ -127,15 +130,15 @@
     .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; max-height: 165px; overflow-y: auto; }
     .thumb { position: relative; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .dup-badge { position: absolute; top: 2px; left: 2px; background: #a62130; color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; padding: 1px 6px; }
+    .dup-badge { position: absolute; top: 2px; inset-inline-start: 2px; background: #a62130; color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; padding: 1px 6px; }
     #fmDupInfo { color: var(--error-text) !important; }
     .mini-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
     .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 8px; text-align: center; }
-    .kpi .val { font-size: 26px; line-height: 1.4; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .kpi .lbl { font-size: 10px; color: var(--muted); margin-top: 4px; }
-    .mini-table-shell, .pivot-shell { max-height: 380px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--card); scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); contain: layout paint; }
-    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; }
-    th, td { border: 0; border-bottom: 1px solid var(--border); padding: 11px 12px; text-align: center; vertical-align: middle; white-space: nowrap; }
+    .kpi .val { font-size: 26px; line-height: 1.3; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .kpi .lbl { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+    .mini-table-shell, .pivot-shell { contain: layout paint; overscroll-behavior: contain; max-height: 380px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--card); scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    th, td { border: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; text-align: start; white-space: nowrap; }
     th { background: var(--table-head); color: var(--table-text); position: sticky; top: 0; z-index: 2; font-weight: 700; }
     tbody tr:last-child td { border-bottom: 0; }
     tbody tr:nth-child(even) { background: var(--surface); }
@@ -152,72 +155,100 @@
     .check-bad { background: var(--error-bg); color: var(--error-text); }
     .check-warn { background: var(--work-bg); color: var(--work-text); }
     .warn-box { display: none; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--work-bg); color: var(--work-text); border: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
-    .muted { color: var(--muted); }
+    .combo { position: relative; min-width: min(280px, 100%); max-width: 100%; }
+    .combo input { width: 100%; }
+    .combo-list { position: absolute; top: 100%; right: 0; left: 0; z-index: 1000; min-width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); max-height: 280px; overflow-y: auto; overscroll-behavior: contain; margin-top: 4px; display: none; }
+    .combo-item { padding: 8px 12px; cursor: pointer; font-size: 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px; }
+    .combo-item:hover, .combo-item.active { background: var(--accent-soft); }
+    .combo-item small, .combo-empty, .muted { color: var(--muted); }
+    .combo-empty { padding: 10px 12px; font-size: 12px; }
     .muted { font-size: 12px; }
-    .sub-title { font-size: 13px; font-weight: 800; margin: 22px 0 10px; }
-    .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-    .sum-card { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-width: 0; min-height: 196px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); user-select: none; }
-    .sum-label { font-size: 11px; font-weight: 700; color: var(--muted); text-align: start; }
-    .sum-body { display: flex; align-items: center; justify-content: center; height: 86px; }
-    .sum-value { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; direction: ltr; }
-    .donut { --p: 0; position: relative; width: 86px; height: 86px; border-radius: 50%; background: conic-gradient(var(--ok-text) calc(var(--p) * 1%), var(--card) 0); display: grid; place-items: center; }
-    .donut::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--surface); }
-    .donut span { position: relative; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
-    .mini-bar { height: 7px; border-radius: 99px; background: var(--card); overflow: hidden; border: 1px solid var(--border); }
-    .mini-bar > span { display: block; height: 100%; max-width: 100%; border-radius: 99px; background: var(--accent); }
-    .mini-bar.ok > span { background: var(--ok-text); }
-    .mini-bar.bad > span { background: var(--danger); }
-    .sum-sub { font-size: 11px; color: var(--muted); text-align: center; direction: ltr; unicode-bidi: plaintext; min-height: 18px; }
-    .hub-list { display: flex; flex-direction: column; gap: 6px; }
-    .hub-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(90px, 1fr) auto; align-items: center; gap: 14px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); user-select: none; }
-    .hub-name { font-size: 12px; font-weight: 700; white-space: normal; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
-    .hub-bar { height: 8px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); overflow: hidden; }
-    .hub-bar > span { display: block; height: 100%; max-width: 100%; background: var(--accent); border-radius: 99px; }
-    .hub-count { min-width: 38px; text-align: end; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; direction: ltr; }
-    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .chip-row .chip { user-select: none; direction: ltr; unicode-bidi: plaintext; }
-    .chip-info { background: var(--wait-bg); color: var(--wait-text); }
-    .warn-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-    .warn-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; font-size: 12px; overflow-wrap: anywhere; }
-    .warn-row.bad { background: var(--error-bg); color: var(--error-text); }
-    .warn-row.warn { background: var(--work-bg); color: var(--work-text); }
-    .warn-text { flex: 1 1 260px; min-width: 0; text-align: start; unicode-bidi: plaintext; }
-    .warn-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    .btn-xs { min-height: 28px; padding: 3px 10px; font-size: 11px; }
-    .alias-details { margin-top: 14px; }
-    .alias-details summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
-    .route-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; max-width: 270px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font-size: 11px; cursor: pointer; white-space: normal; text-align: center; line-height: 1.4; }
-    .route-btn:hover, .route-btn.changed { border-color: var(--accent); background: var(--accent-soft); }
-    .route-name { unicode-bidi: plaintext; overflow-wrap: anywhere; }
-    .route-reset { margin-inline-start: 4px; border: 0; background: transparent; color: var(--danger); cursor: pointer; font-weight: 800; font-size: 15px; line-height: 1; }
-    .route-popup { position: fixed; z-index: 10000; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 34px rgb(0 0 0 / 22%); }
-    .route-popup[hidden] { display: none; }
-    .route-popup-input { width: 100%; }
-    .route-popup-list { overflow-y: auto; max-height: 260px; overscroll-behavior: contain; }
-    .route-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; text-align: start; }
-    .route-opt:hover, .route-opt.active { background: var(--accent-soft); }
-    .route-opt.is-current { font-weight: 800; color: var(--accent); }
-    .route-opt-name { overflow-wrap: anywhere; unicode-bidi: plaintext; }
-    .route-opt-count { font-size: 11px; color: var(--muted); direction: ltr; }
-    .route-empty { padding: 10px; font-size: 12px; color: var(--muted); }
-    .reason-select { max-width: 210px; min-height: 28px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font-size: 11px; cursor: pointer; }
-    .reason-select.has-value { background: var(--work-bg); color: var(--work-text); border-color: transparent; font-weight: 700; }
-    .reason-select option { background: var(--card); color: var(--text); }
-    @media (max-width: 1100px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 560px) { .summary-grid { grid-template-columns: minmax(0, 1fr); } .hub-row { grid-template-columns: minmax(0, 1fr) auto; } .hub-bar { grid-column: 1 / -1; order: 3; } }
+    /* ===== Daily summary dashboard (matches the app cards) ===== */
+    .summary-card { padding: 16px 18px; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+    .summary-card ::selection { background: transparent; }
+    .summary-card .card-head { margin-bottom: 12px; }
+    .sum-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+    .sum-tile { position: relative; display: flex; align-items: stretch; gap: 10px; min-width: 0; min-height: 96px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .sum-tile::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--gold); }
+    .sum-body { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+    .sum-label { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); line-height: 1.3; }
+    .sum-value { margin-top: 4px; min-height: 2.6em; font-size: 13px; font-weight: 800; line-height: 1.3; color: var(--em-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .sum-sub { margin: 2px 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .sum-bar { height: 4px; border-radius: 4px; background: var(--border); overflow: hidden; margin-top: auto; }
+    .sum-bar span { display: block; height: 100%; border-radius: 4px; background: var(--em); }
+    .sum-bar span.gold { background: var(--gold); }
+    .sum-donut { flex-shrink: 0; align-self: center; }
+    .hub-chart { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .hub-row { display: grid; grid-template-columns: minmax(150px, 38%) minmax(0, 1fr) 52px; gap: 12px; align-items: center; padding: 5px 0; font-size: 12px; }
+    .hub-row .sum-bar { margin-top: 0; height: 6px; }
+    .hub-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; font-weight: 600; }
+    .hub-val { text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; }
+    @media (max-width: 1100px) { .sum-donut { width: 34px; height: 34px; } .hub-row { grid-template-columns: minmax(120px, 42%) minmax(0, 1fr) 44px; } }
+    @media (max-width: 640px) { .summary-card { padding: 14px; } .sum-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hub-row { grid-template-columns: minmax(100px, 45%) minmax(0, 1fr) 40px; gap: 8px; } }
+    /* ===== Number checks ===== */
+    .chk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chk-chips .chip { padding: 4px 10px; font-size: 11px; }
+    .chk-issues { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+    .chk-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); border-inline-start: 3px solid transparent; font-size: 12px; }
+    .chk-row:last-child { border-bottom: 0; }
+    .chk-row.bad { border-inline-start-color: var(--error-text); }
+    .chk-row.warn { border-inline-start-color: var(--work-text); }
+    .chk-text { min-width: 0; flex: 1; overflow-wrap: anywhere; text-align: start; unicode-bidi: plaintext; }
+    .chk-text code { unicode-bidi: plaintext; }
+    .chk-btn { min-height: 28px; padding: 2px 10px; font-size: 11px; flex-shrink: 0; }
+    .chk-details summary { cursor: pointer; color: var(--muted); font-size: 11px; font-weight: 600; margin-top: 2px; }
+    details.saved-links { margin-top: 14px; }
+    details.saved-links summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
+    /* ===== Dashboard tables: centered cells, inline editors ===== */
+    .dash-table th, .dash-table td { text-align: center; vertical-align: middle; }
+    .cell-edit { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+    .cell-select { max-width: 250px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; text-overflow: ellipsis; cursor: pointer; }
+    .cell-select.changed { border-color: var(--gold); }
+    .reason-select { min-width: 150px; text-align: center; }
+    .reason-select.has { background: var(--work-bg); color: var(--work-text); border-color: transparent; border-radius: 999px; font-weight: 700; }
+    .cell-reset { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 2px 4px; border-radius: 6px; }
+    .cell-reset:hover { color: var(--text); background: var(--accent-soft); }
+    /* ===== Motion system ===== */
+    .btn, .tab-btn, .tab-number, .kpi, .dropzone, .thumb {
+      transition: transform var(--t) var(--ease), background-color var(--t) var(--ease), color var(--t) var(--ease),
+                  border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), opacity var(--t) var(--ease);
+    }
+    .btn:focus-visible { box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus) 25%, transparent); }
+    .btn:active:not(:disabled) { transform: scale(.97); transition-duration: var(--t-fast); }
+    .tab-btn::before { content: ""; position: absolute; inset-inline-start: -1px; top: 50%; width: 3px; height: 0; border-radius: 3px; background: var(--accent); transform: translateY(-50%); transition: height var(--t) var(--ease); }
+    .tab-btn.active::before { height: 24px; }
+    .tab-btn:active { transform: scale(.98); transition-duration: var(--t-fast); }
+    .tab-btn.active .tab-number { transform: scale(1.06); }
+    .dropzone.dragover { transform: scale(1.01); }
+    .tab-panel.active { display: block; animation: panel-in .3s var(--ease) backwards; }
+    .tab-panel.active .card, .tab-panel.active .kpi { animation: rise-in .38s var(--ease) backwards; }
+    .tab-panel.active .grid > .card:nth-child(2), .tab-panel.active > .card:nth-of-type(2) { animation-delay: .05s; }
+    .tab-panel.active > .card:nth-of-type(3) { animation-delay: .1s; }
+    .tab-panel.active > .card:nth-of-type(4) { animation-delay: .15s; }
+    .error, .status-note { animation: rise-in .25s var(--ease); }
+    .check { animation: rise-in .25s var(--ease) backwards; }
+    @keyframes panel-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @media (hover: hover) {
+      .btn:hover:not(:disabled) { transform: translateY(-1px); }
+      .btn-secondary:hover:not(:disabled) { box-shadow: var(--shadow); }
+      .tab-btn:hover:not(.active) { transform: translateX(2px); }
+      .kpi:hover { transform: translateY(-2px); }
+      .thumb:hover { transform: scale(1.05); }
+    }
     @media (max-width: 1150px) { .grid { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 760px) {
       html { scroll-padding-bottom: 100px; }
       .sidebar { position: static; width: auto; padding: 18px 16px; border-inline-end: 0; border-bottom: 1px solid var(--border); overflow: visible; gap: 16px; }
       .brand { padding-inline-end: 0; }
       .sidebar-navigation > .section-label { display: none; }
-      .tabs { position: fixed; inset-inline: 0; bottom: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--sidebar-bg); border-top: 1px solid var(--border); box-shadow: 0 -4px 18px rgb(0 0 0 / 8%); z-index: 80; }
-      .tab-btn { flex-direction: column; justify-content: center; gap: 3px; padding: 7px 3px; min-height: 66px; font-size: 10px; line-height: 1.5; text-align: center; }
+      .nav-sep, .tab-btn::before { display: none; }
+      .tabs { position: fixed; inset-inline: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--sidebar-bg); border-top: 1px solid var(--border); box-shadow: 0 -4px 18px rgb(0 0 0 / 8%); z-index: 80; }
+      .tab-btn { flex-direction: column; justify-content: center; gap: 3px; padding: 7px 3px; min-height: 66px; font-size: 10px; line-height: 1.4; text-align: center; }
       .tab-number { width: 22px; height: 22px; border-radius: 6px; font-size: 11px; }
       .tab-btn .muted { font-size: 10px; }
-      .sidebar-tools { padding-top: 12px; }
-      .key-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .key-controls #clearKeyBtn, .key-controls #clearSavedDataBtn { grid-column: auto; }
+      .tab-btn:hover:not(.active) { transform: none; }
+      .tab-btn:active { transform: scale(.96); }
       .theme-toggle { margin-top: 0; }
       .container { margin-inline-start: 0; padding: 22px 14px calc(110px + env(safe-area-inset-bottom)); }
       .header { margin-bottom: 18px; }
@@ -228,91 +259,84 @@
       .kpi .val { font-size: 23px; }
       .row .btn { flex-grow: 1; }
       .date-box { width: 100%; justify-content: space-between; }
-      .workspace-meta .badge { max-width: 100%; overflow-wrap: anywhere; white-space: normal; font-size: 10px; }
+      .header-meta { width: 100%; }
+      .header-meta .badge { max-width: 100%; overflow-wrap: anywhere; white-space: normal; height: auto; min-height: 30px; padding: 5px 12px; }
     }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+      .btn, .tab-btn, .tab-number, .card, .kpi, .thumb, .dropzone { transform: none !important; }
+    }
   </style>
 <base target="_blank">
 </head>
 <body>
   <div class="app-layout">
-    <aside class="sidebar" aria-label="إدارة الأداة">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">ش</span><div><strong>مطابق الشحنات</strong><small>من صور FM إلى تقرير جاهز</small></div></div>
+    <aside class="sidebar" aria-label="Navigation">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg></span><strong>Shipment Reconciler</strong></div>
       <div class="sidebar-navigation">
-        <p class="section-label">خطوات العمل</p>
-        <nav class="tabs" aria-label="خطوات معالجة الشحنات">
-          <button type="button" class="tab-btn active" data-tab="tab1"><span class="tab-number" aria-hidden="true">1</span><span>صور FM (الواتس)</span></button>
-          <button type="button" class="tab-btn" data-tab="tab2"><span class="tab-number" aria-hidden="true">2</span><span>الشيت والداتا الفعلية</span></button>
-          <button type="button" class="tab-btn" data-tab="tab3"><span class="tab-number" aria-hidden="true">3</span><span>المطابقة والتصدير <span id="tab3Badge" class="muted">(0)</span></span></button>
+        <p class="section-label">Workflow</p>
+        <nav class="tabs" aria-label="Sections">
+          <button type="button" class="tab-btn active" data-tab="tab1"><span class="tab-number" aria-hidden="true">1</span><span>FM Images</span></button>
+          <button type="button" class="tab-btn" data-tab="tab2"><span class="tab-number" aria-hidden="true">2</span><span>Actual Data</span></button>
+          <button type="button" class="tab-btn" data-tab="tab3"><span class="tab-number" aria-hidden="true">3</span><span>Reconcile &amp; Export <span id="tab3Badge" class="muted">(0)</span></span></button>
+          <hr class="nav-sep" aria-hidden="true" />
+          <button type="button" class="tab-btn" data-tab="tab4"><span class="tab-number" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M17 12v3M20 12v2"/></svg></span><span>API Key</span></button>
         </nav>
       </div>
-      <section class="sidebar-tools" aria-label="إدارة مفتاح Gemini API">
-        <h2><label for="apiKeyInput">مفتاح Gemini API</label></h2>
-        <p class="muted" style="margin:0 0 10px;">ثبّت مفتاحك لبدء استخراج الصور.</p>
-        <input type="password" id="apiKeyInput" name="gk-api-field" placeholder="الصق مفتاح Gemini API (AIza...) هنا ثم اضغط تثبيت..." autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
-        <div class="key-controls">
-        <button type="button" class="btn btn-secondary" id="toggleKeyVisBtn">إظهار</button>
-        <button type="button" class="btn btn-primary" id="pinKeyBtn">تثبيت المفتاح</button>
-        <button type="button" class="btn btn-danger" id="clearKeyBtn">مسح / فك التثبيت</button>
-        <button type="button" class="btn btn-danger" id="clearSavedDataBtn">مسح الداتا المحفوظة</button>
-        </div>
-        <div class="muted" id="keyStatus" style="margin-top:10px;"></div>
-      </section>
-      <button type="button" class="btn btn-secondary theme-toggle" id="themeToggleBtn" aria-pressed="false"><span>تبديل الثيم</span><span id="themeLabel">الوضع الداكن</span></button>
+      <button type="button" class="btn btn-secondary theme-toggle" id="themeToggleBtn" aria-pressed="false"><span>Theme</span><span id="themeLabel">Dark mode</span></button>
     </aside>
     <main class="container">
       <header class="header">
-        <div><p class="eyebrow">إدارة الاستلام · مطابقة دقيقة</p><h1>مستخرج ومطابق بيانات الشحنات</h1><p class="header-description">ارفع الصور، أضف الداتا الفعلية، ثم راجع المطابقة وصدّر التقرير.</p></div>
+        <h1>Shipment Extractor &amp; Reconciler</h1>
+        <div class="header-meta">
+          <span class="badge">Model: gemini-3.5-flash-lite • Turbo Batch</span>
+          <label class="date-box"><span>Report date</span><input type="date" id="reportDate" /></label>
+        </div>
       </header>
-      <div class="workspace-meta">
-        <span class="badge">Model: gemini-3.5-flash-lite • Turbo Batch</span>
-        <label class="date-box"><span class="muted">تاريخ التقرير:</span><input type="date" id="reportDate" /></label>
-      </div>
 
     <div id="tab1" class="tab-panel active">
       <div class="grid">
         <div class="card">
           <div class="card-head">
-            <h2>رفع صور FM</h2>
+            <h2>Upload FM Images</h2>
             <span id="fmUploadStatus" class="pill waiting">Waiting</span>
           </div>
           <div id="fmDropzone" class="dropzone">
             <div class="upload-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/></svg></div>
-            <p style="margin:0 0 8px;font-weight:600;">اسحب صور FM وأفلتها هنا</p>
-            <span class="muted">اختر عدة صور معاً · الصور المكررة تُتجاهل تلقائياً</span>
-            <button type="button" class="btn btn-secondary" id="fmPickBtn">اختيار الصور</button>
+            <p style="font-weight:600;">Drop FM images here</p>
+            <button type="button" class="btn btn-secondary" id="fmPickBtn">Choose Images</button>
             <input type="file" id="fmFileInput" accept="image/*" multiple hidden />
           </div>
           <div class="row">
             <label style="display:flex;align-items:center;gap:6px;">
               <input type="checkbox" id="fmAutoExtract" checked />
-              <span>استخراج تلقائي بعد الرفع</span>
+              <span>Auto-extract after upload</span>
             </label>
-            <button type="button" class="btn btn-danger" id="fmClearBtn" style="margin-right:auto;">مسح</button>
-            <span class="muted" id="fmCount">0 صورة</span>
+            <button type="button" class="btn btn-danger" id="fmClearBtn" style="margin-inline-start:auto;">Clear</button>
+            <span class="muted" id="fmCount">0 images</span>
             <span id="fmDupInfo" class="muted" style="font-weight:700;"></span>
           </div>
           <div id="fmThumbs" class="thumbs"></div>
           <div class="row">
-            <button type="button" class="btn btn-primary" style="flex:1;" id="fmExtractBtn">استخراج بيانات FM</button>
-            <button type="button" class="btn btn-secondary" id="fmRetryFailedBtn" disabled>إعادة محاولة الفاشلة (0)</button>
+            <button type="button" class="btn btn-primary" style="flex:1;" id="fmExtractBtn">Extract FM Data</button>
+            <button type="button" class="btn btn-secondary" id="fmRetryFailedBtn" disabled>Retry Failed (0)</button>
           </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h2>داش بورد FM المستخرجة</h2>
+            <h2>Extracted FM Data</h2>
             <span id="fmDashStatus" class="pill waiting">Waiting</span>
           </div>
           <div class="mini-kpis">
-            <div class="kpi"><div class="val" id="fmRowsCount">0</div><div class="lbl">سيلر</div></div>
-            <div class="kpi"><div class="val" id="fmSumCount">0</div><div class="lbl">إجمالي FM</div></div>
-            <div class="kpi"><div class="val" id="fmRoutesCount">0</div><div class="lbl">خطوط</div></div>
+            <div class="kpi"><div class="val" id="fmRowsCount">0</div><div class="lbl">Sellers</div></div>
+            <div class="kpi"><div class="val" id="fmSumCount">0</div><div class="lbl">FM Total</div></div>
+            <div class="kpi"><div class="val" id="fmRoutesCount">0</div><div class="lbl">Routes</div></div>
           </div>
           <div class="row" style="margin-top:0;margin-bottom:10px;">
-            <button type="button" class="btn btn-secondary" id="fmCopyBtn">نسخ</button>
-            <button type="button" class="btn btn-secondary" id="toggleFmTextBtn">عرض نص TSV</button>
-            <button type="button" class="btn btn-primary" id="goTab2Btn">الانتقال للخطوة 2</button>
+            <button type="button" class="btn btn-secondary" id="fmCopyBtn">Copy</button>
+            <button type="button" class="btn btn-secondary" id="toggleFmTextBtn">Show TSV</button>
+            <button type="button" class="btn btn-primary" id="goTab2Btn">Continue to Step 2</button>
           </div>
           <div class="mini-table-shell">
             <table>
@@ -329,28 +353,28 @@
       <div class="grid">
         <div class="card">
           <div class="card-head">
-            <h2>إدخال الداتا الفعلية / رسائل المندوب</h2>
+            <h2>Actual Data Input</h2>
             <span id="courierStatus" class="pill waiting">Waiting</span>
           </div>
           <div id="actDropzone" class="dropzone">
             <div class="upload-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/></svg></div>
-            <p style="margin:0 0 8px;font-weight:600;">ارفع ملف CSV/TXT أو صور Pivot/الشيت</p>
-            <button type="button" class="btn btn-secondary" id="actPickBtn">اختيار ملفات / صور</button>
+            <p style="font-weight:600;">Drop CSV, TXT or sheet images here</p>
+            <button type="button" class="btn btn-secondary" id="actPickBtn">Choose Files</button>
             <input type="file" id="actFileInput" accept=".csv,.tsv,.txt,image/*" multiple hidden />
           </div>
           <div class="row" style="justify-content:space-between;margin-top:12px;">
-            <span class="muted"><strong>رسائل المندوب عربي (الواتس):</strong></span>
+            <strong>Courier Messages</strong>
             <span id="courierBoxBadge" class="pill waiting">Waiting</span>
           </div>
           <textarea id="courierArabicPaste"></textarea>
           <div class="row" style="justify-content:space-between;margin-top:10px;">
-            <span class="muted"><strong>بيانات الشيت / الجدول:</strong></span>
+            <strong>Sheet Data</strong>
             <span id="sheetBoxBadge" class="pill waiting">Waiting</span>
           </div>
           <textarea id="actualPaste"></textarea>
           <div class="row">
-            <button type="button" class="btn btn-primary" id="parseActualBtn">تحليل الداتا الفعلية</button>
-            <button type="button" class="btn btn-danger" id="actClearBtn">مسح</button>
+            <button type="button" class="btn btn-primary" id="parseActualBtn">Parse Actual Data</button>
+            <button type="button" class="btn btn-danger" id="actClearBtn">Clear</button>
           </div>
           <div class="muted" id="actFilesInfo" style="margin-top:8px;"></div>
           <div id="actUnparsedBox" class="warn-box"></div>
@@ -358,13 +382,13 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>داش بورد الداتا المضافة</h2>
+            <h2>Actual Data</h2>
             <span id="actDashStatus" class="pill waiting">Waiting</span>
           </div>
           <div class="mini-kpis">
-            <div class="kpi"><div class="val" id="actCourierCount">0</div><div class="lbl">أسطر المندوب المحسوبة</div></div>
-            <div class="kpi"><div class="val" id="actIgnoredReturns">0</div><div class="lbl">مرتجع مستبعد</div></div>
-            <div class="kpi"><div class="val" id="actTotalQty">0</div><div class="lbl">إجمالي الفعلي</div></div>
+            <div class="kpi"><div class="val" id="actCourierCount">0</div><div class="lbl">Courier Lines</div></div>
+            <div class="kpi"><div class="val" id="actIgnoredReturns">0</div><div class="lbl">Returns Excluded</div></div>
+            <div class="kpi"><div class="val" id="actTotalQty">0</div><div class="lbl">Actual Total</div></div>
           </div>
           <div id="actAuditSummary"></div>
           <div class="mini-table-shell">
@@ -374,69 +398,73 @@
             </table>
           </div>
           <details style="margin-top:14px;">
-            <summary id="actAuditTitle" style="cursor:pointer;font-weight:700;font-size:12px;">تفاصيل كل سطر (0)</summary>
+            <summary id="actAuditTitle" style="cursor:pointer;font-weight:700;font-size:12px;">Line Details (0)</summary>
             <div class="mini-table-shell" style="margin-top:10px;">
               <table>
                 <thead><tr><th>Source</th><th>Line</th><th>Result</th></tr></thead>
-                <tbody id="actAuditBody"><tr><td colspan="3" class="muted" style="text-align:center;">لا توجد أسطر</td></tr></tbody>
+                <tbody id="actAuditBody"><tr><td colspan="3" class="muted" style="text-align:center;">No lines</td></tr></tbody>
               </table>
             </div>
           </details>
           <div class="card-head" style="margin-top:16px;">
-            <h2>استثناءات الداتا الفعلية</h2>
-            <span class="badge">إجمالي الاستثناءات: <span id="actExceptionsCount">0</span></span>
+            <h2>Exceptions</h2>
+            <span class="badge">Total: <span id="actExceptionsCount">0</span></span>
           </div>
           <div class="mini-table-shell">
             <table>
               <thead><tr><th>Seller</th><th>Status</th><th>Source</th><th>Raw Line</th></tr></thead>
-              <tbody id="actExceptionsBody"><tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr></tbody>
+              <tbody id="actExceptionsBody"><tr><td colspan="4" class="muted" style="text-align:center;">No exceptions</td></tr></tbody>
             </table>
           </div>
           <div class="row">
-            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">3. مطابقة ذكية وتحديث الناتج</button>
+            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">Smart Reconcile</button>
           </div>
         </div>
       </div>
     </div>
 
     <div id="tab3" class="tab-panel">
-      <div class="card" id="summaryCard">
+      <div class="card">
         <div class="card-head">
-          <h2>Daily Summary</h2>
-          <button type="button" class="btn btn-primary" id="copyAllBtn">نسخ الجدولين (1+2)</button>
+          <h2>Export</h2>
+          <span id="exportStatus" class="pill waiting" style="display:none;"></span>
         </div>
-        <div id="summaryGrid" class="summary-grid"></div>
-        <h3 class="sub-title">Collected by Hub</h3>
-        <div id="hubList" class="hub-list"></div>
-        <div id="allTextView" class="output-box"></div>
+        <div class="row" style="margin-top:0;">
+          <button type="button" class="btn btn-primary" id="downloadXlsxBtn">Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" id="copyEmailBtn">Copy Email Summary</button>
+          <button type="button" class="btn btn-secondary" id="downloadPngBtn">Download Snapshot PNG</button>
+        </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h2>Number Checks · فحص صحة الأرقام</h2>
+          <h2>Number Checks</h2>
         </div>
         <div id="checkBox"></div>
       </div>
 
+      <div id="summaryStrip" class="card summary-card" aria-label="Daily summary"></div>
+
       <div class="card">
         <div class="card-head">
-          <h2>داش بورد 1: Collected (المستلم فعلياً + الإضافي)</h2>
+          <h2>Dashboard 1: Collected</h2>
           <span id="dash1Status" class="pill waiting">Waiting</span>
         </div>
         <div class="mini-kpis">
-          <div class="kpi"><div class="val" id="kpi1Rows">0</div><div class="lbl">صفوف</div></div>
-          <div class="kpi"><div class="val" id="kpi1ActSum">0</div><div class="lbl">إجمالي الفعلي</div></div>
-          <div class="kpi"><div class="val" id="kpi1Extra">0</div><div class="lbl">إضافي من المندوب</div></div>
+          <div class="kpi"><div class="val" id="kpi1Rows">0</div><div class="lbl">Rows</div></div>
+          <div class="kpi"><div class="val" id="kpi1ActSum">0</div><div class="lbl">Actual Total</div></div>
+          <div class="kpi"><div class="val" id="kpi1Extra">0</div><div class="lbl">Extra</div></div>
         </div>
         <div class="row" style="margin-top:0;margin-bottom:10px;">
-          <button type="button" class="btn btn-primary" id="reconcileBtn">مطابقة (AI)</button>
-          <button type="button" class="btn btn-secondary" id="copyDash1Btn">نسخ جدول 1</button>
-          <button type="button" class="btn btn-secondary" id="downloadCsv1Btn">تحميل CSV 1</button>
-          <button type="button" class="btn btn-secondary" id="toggleDash1TextBtn">عرض TSV 1</button>
+          <button type="button" class="btn btn-primary" id="reconcileBtn">Reconcile (AI)</button>
+          <button type="button" class="btn btn-secondary" id="copyDash1Btn">Copy Table 1</button>
+          <button type="button" class="btn btn-secondary" id="downloadCsv1Btn">Download CSV 1</button>
+          <button type="button" class="btn btn-secondary" data-proxy="downloadXlsxBtn">Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" id="toggleDash1TextBtn">Show TSV 1</button>
         </div>
         <div class="pivot-shell">
-          <table>
-            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>Actual Nu Shipments</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
+          <table class="dash-table">
+            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>DA Actual Collected</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
             <tbody id="dash1Body"><tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
           </table>
         </div>
@@ -445,17 +473,18 @@
 
       <div class="card">
         <div class="card-head">
-          <h2>داش بورد 2: Not Collected (اللي مجاش)</h2>
+          <h2>Dashboard 2: Not Collected</h2>
           <span id="dash2Status" class="pill waiting">Waiting</span>
         </div>
         <div class="row" style="margin-top:0;margin-bottom:10px;">
-          <button type="button" class="btn btn-secondary" id="copyDash2Btn">نسخ جدول 2</button>
-          <button type="button" class="btn btn-secondary" id="downloadCsv2Btn">تحميل CSV 2</button>
-          <button type="button" class="btn btn-secondary" id="toggleDash2TextBtn">عرض TSV 2</button>
+          <button type="button" class="btn btn-secondary" id="copyDash2Btn">Copy Table 2</button>
+          <button type="button" class="btn btn-secondary" id="downloadCsv2Btn">Download CSV 2</button>
+          <button type="button" class="btn btn-secondary" data-proxy="downloadXlsxBtn">Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" id="toggleDash2TextBtn">Show TSV 2</button>
         </div>
         <div class="pivot-shell">
-          <table>
-            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>Actual Nu Shipments</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
+          <table class="dash-table">
+            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>DA Actual Collected</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
             <tbody id="dash2Body"><tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
           </table>
         </div>
@@ -463,9 +492,36 @@
       </div>
       <div class="card">
         <div class="card-head">
-          <h2>تحديد Route لكلمة Extra</h2>
+          <h2>Extra Route Assignment</h2>
         </div>
         <div id="manualLinkBox"></div>
+      </div>
+    </div>
+
+    <div id="tab4" class="tab-panel">
+      <div class="grid">
+        <div class="card">
+          <div class="card-head">
+            <h2><label for="apiKeyInput">Gemini API Key</label></h2>
+            <span id="keyStatus" class="pill waiting">Not pinned</span>
+          </div>
+          <form id="apiKeyForm" autocomplete="off" onsubmit="return false;">
+          <div class="key-field">
+            <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
+            <button type="button" class="btn btn-secondary" id="toggleKeyVisBtn">Show</button>
+          </div>
+          <div class="key-controls">
+            <button type="button" class="btn btn-primary" id="pinKeyBtn">Pin Key</button>
+            <button type="button" class="btn btn-danger" id="clearKeyBtn">Clear Key</button>
+          </div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Saved Data</h2></div>
+          <div class="key-controls" style="margin-top:0;grid-template-columns:1fr;">
+            <button type="button" class="btn btn-danger" id="clearSavedDataBtn">Clear Saved Data</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -482,6 +538,8 @@
       const BATCH_SIZE = 3;
       const MAX_DIM = 2000;
       const QUALITY = 0.85;
+      const EXC_LABEL = { "إجازة": "On Leave", "مش جاهز": "Not Ready", "مرتجع": "Return", "تأجيل": "Postponed", "تسليم": "Delivery" };
+      const imgLabel = (n) => `${n} image${n === 1 ? "" : "s"}`;
 
       const $ = (id) => document.getElementById(id);
       const apiKeyInput = $("apiKeyInput");
@@ -565,10 +623,9 @@
         if (!pinKeyBtn || !keyStatus) return;
         const pinned = (localStorage.getItem(PINNED_KEY) || "").trim();
         pinKeyBtn.className = pinned ? "btn btn-ok" : "btn btn-primary";
-        pinKeyBtn.textContent = pinned ? "مثبّت ✓" : "تثبيت المفتاح";
-        keyStatus.textContent = pinned
-          ? `المفتاح مثبّت (${pinned.slice(0, 6)}••••${pinned.slice(-4)}) • ${MODEL}`
-          : `الصق مفتاح Gemini API (AIza...) واضغط تثبيت. • ${MODEL}`;
+        pinKeyBtn.textContent = pinned ? "Pinned ✓" : "Pin Key";
+        keyStatus.className = `pill ${pinned ? "done" : "waiting"}`;
+        keyStatus.textContent = pinned ? `Pinned ${pinned.slice(0, 4)}••••${pinned.slice(-4)}` : "Not pinned";
       }
 
       const savedKey = localStorage.getItem(PINNED_KEY) || "";
@@ -579,7 +636,7 @@
         $("toggleKeyVisBtn").onclick = () => {
           const hidden = apiKeyInput.type === "password";
           apiKeyInput.type = hidden ? "text" : "password";
-          $("toggleKeyVisBtn").textContent = hidden ? "إخفاء" : "إظهار";
+          $("toggleKeyVisBtn").textContent = hidden ? "Hide" : "Show";
         };
       }
 
@@ -587,10 +644,10 @@
         pinKeyBtn.onclick = () => {
           clearMsg();
           const k = apiKeyInput.value.trim();
-          if (!k) return showError("اكتب المفتاح أولاً.");
+          if (!k) return showError("Enter the key first.");
           localStorage.setItem(PINNED_KEY, k);
           updateKeyStatus();
-          showNote("تم تثبيت المفتاح.");
+          showNote("Key pinned.");
         };
       }
 
@@ -600,7 +657,7 @@
           localStorage.removeItem(PINNED_KEY);
           if (apiKeyInput) apiKeyInput.value = "";
           updateKeyStatus();
-          showNote("تم مسح المفتاح.");
+          showNote("Key cleared.");
         };
       }
 
@@ -619,7 +676,7 @@
       function updateRetryBtn() {
         const btn = $("fmRetryFailedBtn");
         if (!btn) return;
-        btn.textContent = `إعادة محاولة الفاشلة (${failedIndices.length})`;
+        btn.textContent = `Retry Failed (${failedIndices.length})`;
         btn.disabled = failedIndices.length === 0;
       }
 
@@ -659,7 +716,7 @@
             $("courierArabicPaste").value = s.courierArabicPaste;
           }
           if (typeof s.actualPaste === "string" && $("actualPaste")) $("actualPaste").value = s.actualPaste;
-          fmRows = (Array.isArray(s.fmRows) ? s.fmRows : []).map((r) => ({ ...r, route: normalizeRoute(r.route) }));
+          fmRows = Array.isArray(s.fmRows) ? s.fmRows : [];
           fmBaseRows = fmRows.map((r) => ({ ...r }));
           failedIndices = Array.isArray(s.failedIndices) ? s.failedIndices.filter((n) => Number.isInteger(n) && n >= 0) : [];
           actualRows = Array.isArray(s.actualRows) ? s.actualRows : [];
@@ -667,11 +724,11 @@
           actualCourierCount = Number(s.actualCourierCount) || 0;
           dash1Rows = Array.isArray(s.dash1Rows) ? s.dash1Rows : [];
           dash2Rows = Array.isArray(s.dash2Rows) ? s.dash2Rows : [];
+          [...dash1Rows, ...dash2Rows].forEach((r) => { r.route = normalizeRoute(r.route); if (r.routeOrig) r.routeOrig = normalizeRoute(r.routeOrig); });
           updateRetryBtn();
           renderFm();
           renderActual();
-          if (fmRows.length || actualRows.length) reconcile({ parse: false, openTab: false });
-          else renderFinal();
+          renderFinal();
           if (s.activeTab) openTab(s.activeTab);
         } catch {}
       }
@@ -684,6 +741,10 @@
       if ($("clearSavedDataBtn")) {
         $("clearSavedDataBtn").onclick = () => {
           localStorage.removeItem(STATE_KEY);
+          localStorage.removeItem(ROW_ROUTE_KEY);
+          localStorage.removeItem(REASON_OVR_KEY);
+          rowRouteOverrides = {};
+          reasonOverrides = {};
           localStorage.removeItem("shipment_extractor_ai_aliases_v1");
           aiAliases = {};
           localStorage.removeItem("shipment_extractor_route_overrides_v1");
@@ -692,10 +753,6 @@
           actualHashes.clear();
           fmBaseRows = [];
           localStorage.removeItem(EN_KEY);
-          localStorage.removeItem(ROW_ROUTE_KEY);
-          localStorage.removeItem(REASONS_KEY);
-          rowRoutes = {};
-          reasonPicks = {};
           enMap = {};
           triedEn.clear();
           queuedFm.clear();
@@ -713,14 +770,14 @@
           if ($("actualPaste")) $("actualPaste").value = "";
           if ($("fmThumbs")) $("fmThumbs").innerHTML = "";
           if ($("actFilesInfo")) $("actFilesInfo").textContent = "";
-          if ($("fmCount")) $("fmCount").textContent = "0 صورة";
+          if ($("fmCount")) $("fmCount").textContent = "0 images";
           updateRetryBtn();
           setPill("fmUploadStatus", "waiting", "Waiting");
           setPill("fmDashStatus", "waiting", "Waiting");
           renderFm();
           renderActual();
           renderFinal();
-          showNote("تم مسح الداتا المحفوظة.");
+          showNote("Saved data cleared.");
         };
       }
 
@@ -791,17 +848,17 @@
           const first = seen.get(h);
           if (first) {
             first.count++;
-            dups.push({ name: f.name || "صورة", of: first.name });
+            dups.push({ name: f.name || "image", of: first.name });
             continue;
           }
-          seen.set(h, { name: f.name || "صورة", count: 1, el: null });
+          seen.set(h, { name: f.name || "image", count: 1, el: null });
           fresh.push(f);
           hashes.push(h);
         }
         return { fresh, hashes, dups };
       }
 
-      const dupText = (dups) => dups.map((d) => (d.name === d.of ? `"${d.name}"` : `"${d.name}" (نفس صورة "${d.of}")`)).join("، ");
+      const dupText = (dups) => dups.map((d) => (d.name === d.of ? `"${d.name}"` : `"${d.name}" (same as "${d.of}")`)).join(", ");
 
       function markDuplicates() {
         fmHashes.forEach((e) => {
@@ -810,24 +867,24 @@
           if (e.count > 1) {
             if (!b) { b = document.createElement("span"); b.className = "dup-badge"; e.el.appendChild(b); }
             b.textContent = `×${e.count}`;
-            e.el.title = `${e.name} — اترفعت ${e.count} مرات، اتعالجت مرة واحدة بس`;
+            e.el.title = `${e.name} — uploaded ${e.count} times, processed once`;
           }
         });
         let total = 0;
         fmHashes.forEach((e) => { total += e.count - 1; });
-        if ($("fmDupInfo")) $("fmDupInfo").textContent = total ? `مكررة متجاهلة: ${total}` : "";
+        if ($("fmDupInfo")) $("fmDupInfo").textContent = total ? `Duplicates ignored: ${total}` : "";
       }
 
       async function addFmFiles(list) {
         const picked = Array.from(list || []).filter(isImageFile);
-        if (!picked.length) return showError("الملف المختار مش صورة مدعومة.");
+        if (!picked.length) return showError("The selected file is not a supported image.");
         const { fresh: imgs, hashes, dups } = await dropDuplicates(picked, fmHashes);
         markDuplicates();
-        if (!imgs.length) return showNote(`كل الصور دي مكررة ومرفوعة قبل كده، اتجاهلت: ${dupText(dups)}`);
+        if (!imgs.length) return showNote(`All images were already uploaded; ignored: ${dupText(dups)}`);
         const start = fmFiles.length;
         fmFiles.push(...imgs);
         fmRowsByFile.push(...new Array(imgs.length).fill(null));
-        if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة`;
+        if ($("fmCount")) $("fmCount").textContent = imgLabel(fmFiles.length);
         setPill("fmUploadStatus", "waiting", "Ready");
 
         const thumbs = $("fmThumbs");
@@ -854,20 +911,20 @@
         if ($("fmAutoExtract")?.checked) {
           extractIndices(imgs.map((_, i) => start + i));
         }
-        if (dups.length) showNote(`تم تجاهل ${dups.length} صورة مكررة: ${dupText(dups)}\nهيتعالج ${imgs.length} صورة جديدة بس.`);
+        if (dups.length) showNote(`Ignored ${dups.length} duplicate image(s): ${dupText(dups)}\nProcessing ${imgs.length} new image(s).`);
       }
 
       bindUploadZone("fmPickBtn", "fmFileInput", "fmDropzone", addFmFiles);
 
       async function addActualFiles(list) {
         const picked = Array.from(list || []).filter(isImageFile);
-        if (!picked.length) return showError("الملف المختار مش صورة مدعومة.");
+        if (!picked.length) return showError("The selected file is not a supported image.");
         const { fresh: imgs, dups } = await dropDuplicates(picked, actualHashes);
-        if (!imgs.length) return showNote(`كل الصور دي مكررة ومرفوعة قبل كده، اتجاهلت: ${dupText(dups)}`);
-        if (dups.length) showNote(`تم تجاهل ${dups.length} صورة مكررة: ${dupText(dups)}`);
+        if (!imgs.length) return showNote(`All images were already uploaded; ignored: ${dupText(dups)}`);
+        if (dups.length) showNote(`Ignored ${dups.length} duplicate image(s): ${dupText(dups)}`);
         actualFiles.push(...imgs);
         if ($("actFilesInfo")) {
-          $("actFilesInfo").textContent = actualFiles.map((f) => f.name).join(" ، ");
+          $("actFilesInfo").textContent = actualFiles.map((f) => f.name).join(", ");
         }
         setPill("courierStatus", "waiting", "Ready");
         extractActualFromImages(imgs);
@@ -904,11 +961,11 @@
           saveState(true);
           setPill("courierStatus", "done", "Done");
           setPill("sheetBoxBadge", "done", "Done");
-          showNote(`تم استخراج ${lines.length} صف في الداتا الفعلية.`);
+          showNote(`Extracted ${lines.length} rows from actual data.`);
         } catch (err) {
           setPill("courierStatus", "error", "Failed");
           setPill("actDashStatus", "error", "Error");
-          showError(err?.message || "فشل استخراج صور الداتا الفعلية.");
+          showError(err?.message || "Failed to extract data from images.");
         }
       }
 
@@ -923,7 +980,7 @@
           $("actualPaste").value = [$("actualPaste").value, ...chunks].filter(Boolean).join("\n");
           if ($("actFilesInfo")) {
             const names = [...actualFiles.map((f) => f.name), ...texts.map((f) => f.name)];
-            $("actFilesInfo").textContent = names.join(" ، ");
+            $("actFilesInfo").textContent = names.join(", ");
           }
           parseActual();
           saveState(true);
@@ -933,7 +990,7 @@
       function readImageBase64(file) {
         return new Promise((resolve, reject) => {
           const url = safeCreateObjectUrl(file);
-          if (!url) return reject(new Error("ملف صورة غير صالح (ليس Blob/File)"));
+          if (!url) return reject(new Error("Invalid image file (not a Blob/File)"));
           const img = new Image();
           img.onload = () => {
             URL.revokeObjectURL(url);
@@ -947,7 +1004,7 @@
           };
           img.onerror = () => {
             URL.revokeObjectURL(url);
-            reject(new Error("تعذر قراءة الصورة"));
+            reject(new Error("Could not read the image"));
           };
           img.src = url;
         });
@@ -959,14 +1016,14 @@
           return JSON.parse(cleaned);
         } catch {
           const m = cleaned.match(/(\[[\s\S]*\]|\{[\s\S]*\})/);
-          if (!m) throw new Error("رد Gemini ليس JSON صالحاً.");
+          if (!m) throw new Error("Gemini response is not valid JSON.");
           return JSON.parse(m[1]);
         }
       }
 
       async function callGemini(parts) {
         const key = getApiKey();
-        if (!key) throw new Error("ثبّت مفتاح Gemini API أولاً.");
+        if (!key) throw new Error("Pin your Gemini API key first.");
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`;
         const body = JSON.stringify({
           contents: [{ parts }],
@@ -985,9 +1042,9 @@
             const cand = data?.candidates?.[0];
             const text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
             if (!text.trim()) {
-              throw new Error(data?.promptFeedback?.blockReason ? `Gemini رفض الطلب (${data.promptFeedback.blockReason}).` : "Gemini رجّع رد فاضي.");
+              throw new Error(data?.promptFeedback?.blockReason ? `Gemini rejected the request (${data.promptFeedback.blockReason}).` : "Gemini returned an empty response.");
             }
-            if (cand?.finishReason === "MAX_TOKENS") throw new Error("رد Gemini اتقطع لأنه طويل. قلل عدد الصور وحاول تاني.");
+            if (cand?.finishReason === "MAX_TOKENS") throw new Error("Gemini response was cut off. Use fewer images and retry.");
             return parseJsonLoose(text);
           } catch (e) {
             lastErr = e;
@@ -998,7 +1055,7 @@
         throw lastErr;
       }
 
-      // ===== Routes: only these are offered by default =====
+      // Routes: only these are offered by default; known variants are merged into them
       const ALLOWED_ROUTES = [
         "EG-Primary-VDO-PUS First Mohandseen",
         "EG-Primary-VDO-PUS Oscar Faisal",
@@ -1008,19 +1065,29 @@
         "EG-Primary El Obour",
         "EG-Secondary- New Nozha VPU"
       ];
-      const PARTNER_NOZHA = /partner\s*nozha/i; // never listed, never suggested, never merged
-      const routeKeyOf = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, "");
-      const ALLOWED_BY_KEY = new Map(ALLOWED_ROUTES.map((r) => [routeKeyOf(r), r]));
+      const DEFAULT_EXTRA_ROUTE = "EG-Secondary- New Nozha VPU";
+      const ROUTE_EXCLUDED_RE = /partner\s*nozha/i; // never listed, suggested or remapped
+      const routeSquash = (x) => String(x ?? "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
+      const ALLOWED_BY_SQUASH = new Map(ALLOWED_ROUTES.map((r) => [routeSquash(r), r]));
       const normalizeRoute = (r) => {
         const t = String(r ?? "").trim();
-        if (!t) return "";
-        if (PARTNER_NOZHA.test(t)) return t;
-        const exact = ALLOWED_BY_KEY.get(routeKeyOf(t));
-        if (exact) return exact;                                  // spacing / case differences
-        if (/haram|الهرم/i.test(t)) return ALLOWED_ROUTES[1];     // Haram -> Oscar Faisal
-        if (/nasr|نصر/i.test(t)) return ALLOWED_ROUTES[4];        // Nasr City -> Nasr City-El Maadi
-        if (/nozha|nozah|nuzha|نزه/i.test(t)) return ALLOWED_ROUTES[6]; // Nozha / VPU Nozha -> New Nozha VPU
+        if (!t || ROUTE_EXCLUDED_RE.test(t)) return t;
+        const exact = ALLOWED_BY_SQUASH.get(routeSquash(t));
+        if (exact) return exact;
+        if (/haram|الهرم|هرم/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
+        if (/nasr|نصر/i.test(t)) return "EG-Primary-VDO-PUS Nasr City-El Maadi";
+        if (/نزه|nozha|nozah|nuzha/i.test(t)) return DEFAULT_EXTRA_ROUTE;
         return t;
+      };
+      const REASON_OPTIONS = [
+        "Timing issue from DA", "Out of Zone", "Seller Not Ready", "There wasn't enough time", "On Leave",
+        "issue from the FM", "There was no vehicle assigned to the route.", "A vendor-related issue.", "Not answering calls.", "Vehicle issue."
+      ];
+      const reasonNorm = (v) => {
+        const t = String(v ?? "").trim();
+        if (!t) return "";
+        if (REASON_OPTIONS.includes(t)) return t;
+        return t === "Seller On Leave" ? "On Leave" : "";
       };
 
       function rebuildFm() {
@@ -1056,8 +1123,8 @@
         saveState();
       }
 
-      const fmMatrix = () => [["Seller Name", "Route", "Shipment Count"], ...fmRows.map((r) => [en(r.sellerName), r.route, r.shipmentCount])];
-      const fmToTsv = () => matrixToTsv(fmMatrix());
+      const fmToTsv = () =>
+        ["Seller Name\tRoute\tShipment Count", ...fmRows.map((r) => `${en(r.sellerName)}\t${r.route}\t${r.shipmentCount}`)].join("\n");
 
       function renderFm() {
         const tbody = $("fmTableBody");
@@ -1082,10 +1149,10 @@
 
       async function extractIndices(indices) {
         const inRange = (indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < fmFiles.length);
-        if (!inRange.length) return showError("لا توجد صور صالحة للاستخراج (أعد رفع الصور بعد Refresh).");
+        if (!inRange.length) return showError("No valid images to extract (re-upload after a refresh).");
         // an image that was already extracted, or is already waiting in the queue, is never sent again
         const validIndices = [...new Set(inRange)].filter((i) => fmRowsByFile[i] == null && !queuedFm.has(i));
-        if (!validIndices.length) return showNote("كل الصور اتعالجت قبل كده، مفيش حاجة جديدة للاستخراج.");
+        if (!validIndices.length) return showNote("All images were already processed.");
         validIndices.forEach((i) => queuedFm.add(i));
         if (activeJob) {
           activeJob.queue.push(...validIndices);
@@ -1102,7 +1169,7 @@
         const nextFailed = new Set(failedIndices.filter((i) => !validIndices.includes(i) && i < fmFiles.length));
         const prompt =
           'Extract FM rows from EACH image in order. ' +
-          'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "EG-Primary-VDO-PUS First October"). ' +
+          'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
           'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
@@ -1135,23 +1202,23 @@
               nextFailed.delete(valid[0]);
             } else {
               valid.forEach((idx) => nextFailed.add(idx));
-              activeJob.errors.push("تنسيق رد Gemini غير مطابق.");
+              activeJob.errors.push("Unrecognized Gemini response format.");
             }
             valid.forEach((idx) => {
               if (Array.isArray(fmRowsByFile[idx]) && !fmRowsByFile[idx].length) {
                 fmRowsByFile[idx] = null;
                 nextFailed.add(idx);
-                activeJob.errors.push(`${fmFiles[idx]?.name || idx}: الصورة رجعت بدون أي صفوف. أعد المحاولة أو تأكد إنها صورة FM.`);
+                activeJob.errors.push(`${fmFiles[idx]?.name || idx}: no rows found. Retry or check that it is an FM image.`);
               }
             });
             rebuildFm();
           } catch (e) {
             valid.forEach((idx) => nextFailed.add(idx));
-            activeJob.errors.push(e.message || "فشل الاستخراج");
+            activeJob.errors.push(e.message || "Extraction failed");
           } finally {
             batch.forEach((i) => queuedFm.delete(i));
             activeJob.done += valid.length;
-            if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة (${activeJob.done}/${activeJob.total})`;
+            if ($("fmCount")) $("fmCount").textContent = `${imgLabel(fmFiles.length)} (${activeJob.done}/${activeJob.total})`;
           }
         }
 
@@ -1160,11 +1227,11 @@
         rebuildFm();
         scheduleTranslate();
         saveState(true);
-        if ($("fmCount")) $("fmCount").textContent = `${fmFiles.length} صورة`;
+        if ($("fmCount")) $("fmCount").textContent = imgLabel(fmFiles.length);
         if ($("fmExtractBtn")) $("fmExtractBtn").disabled = false;
         setPill("fmUploadStatus", activeJob.errors.length ? "error" : "done", activeJob.errors.length ? "Failed" : "Done");
         setPill("fmDashStatus", fmRows.length ? "done" : "error", fmRows.length ? "Done" : "Error");
-        activeJob.errors.length ? showError(activeJob.errors.join("\n")) : showNote(`تم استخراج ${fmRows.length} صف.`);
+        activeJob.errors.length ? showError(activeJob.errors.join("\n")) : showNote(`Extracted ${fmRows.length} rows.`);
         activeJob = null;
       }
 
@@ -1175,7 +1242,7 @@
           if (!valid.length) {
             failedIndices = [];
             updateRetryBtn();
-            return showError("الصور القديمة غير موجودة في الذاكرة بعد Refresh؛ ارفعها من جديد.");
+            return showError("Earlier images are no longer in memory after a refresh; re-upload them.");
           }
           extractIndices(valid);
         };
@@ -1197,7 +1264,7 @@
           fmBaseRows = [];
           if ($("fmDupInfo")) $("fmDupInfo").textContent = "";
           if ($("fmThumbs")) $("fmThumbs").innerHTML = "";
-          if ($("fmCount")) $("fmCount").textContent = "0 صورة";
+          if ($("fmCount")) $("fmCount").textContent = "0 images";
           updateRetryBtn();
           renderFm();
           saveState(true);
@@ -1228,29 +1295,37 @@
       let routeOverrides = {};
       try { routeOverrides = JSON.parse(localStorage.getItem(ROUTE_OVR_KEY) || "{}") || {}; } catch { routeOverrides = {}; }
       const persistRoutes = () => { try { localStorage.setItem(ROUTE_OVR_KEY, JSON.stringify(routeOverrides)); } catch {} };
-
-      // Manual route for ANY row, and the reason picked for Not Collected rows. Both are saved per report date.
       const ROW_ROUTE_KEY = "shipment_extractor_row_routes_v1";
-      const REASONS_KEY = "shipment_extractor_reasons_v1";
-      let rowRoutes = {};
-      let reasonPicks = {};
-      try { rowRoutes = JSON.parse(localStorage.getItem(ROW_ROUTE_KEY) || "{}") || {}; } catch { rowRoutes = {}; }
-      try { reasonPicks = JSON.parse(localStorage.getItem(REASONS_KEY) || "{}") || {}; } catch { reasonPicks = {}; }
-      const persistRowRoutes = () => { try { localStorage.setItem(ROW_ROUTE_KEY, JSON.stringify(rowRoutes)); } catch {} };
-      const persistReasons = () => { try { localStorage.setItem(REASONS_KEY, JSON.stringify(reasonPicks)); } catch {} };
-      const dayKey = (rowKey) => `${reportDate?.value || ""}|${rowKey}`;
-      const REASON_OPTIONS = [
-        "Timing issue from DA",
-        "Out of Zone",
-        "Seller Not Ready",
-        "There wasn't enough time",
-        "On Leave",
-        "issue from the FM",
-        "There was no vehicle assigned to the route.",
-        "A vendor-related issue.",
-        "Not answering calls.",
-        "Vehicle issue."
-      ];
+      const REASON_OVR_KEY = "shipment_extractor_reason_overrides_v1";
+      let rowRouteOverrides = {};
+      try { rowRouteOverrides = JSON.parse(localStorage.getItem(ROW_ROUTE_KEY) || "{}") || {}; } catch { rowRouteOverrides = {}; }
+      let reasonOverrides = {};
+      try { reasonOverrides = JSON.parse(localStorage.getItem(REASON_OVR_KEY) || "{}") || {}; } catch { reasonOverrides = {}; }
+      const persistRowRoutes = () => { try { localStorage.setItem(ROW_ROUTE_KEY, JSON.stringify(rowRouteOverrides)); } catch {} };
+      const persistReasons = () => { try { localStorage.setItem(REASON_OVR_KEY, JSON.stringify(reasonOverrides)); } catch {} };
+      const rowKey = (seller, routeOrig) => `${normalizeSeller(seller)}||${String(routeOrig || "").toLowerCase()}`;
+      // Every route we can offer: allowed list + FM-extracted + any override, with distinct-seller counts
+      function routeCatalogMap() {
+        const sellers = new Map();
+        const add = (rt, seller) => {
+          const v = normalizeRoute(rt);
+          if (!v || ROUTE_EXCLUDED_RE.test(v)) return;
+          if (!sellers.has(v)) sellers.set(v, new Set());
+          if (seller) sellers.get(v).add(seller);
+        };
+        ALLOWED_ROUTES.forEach((r) => add(r, ""));
+        fmRows.forEach((r) => add(r.route, normalizeSeller(r.sellerName)));
+        Object.values(routeOverrides).forEach((r) => add(r, ""));
+        Object.values(rowRouteOverrides).forEach((r) => add(r, ""));
+        const out = new Map();
+        sellers.forEach((set, k) => out.set(k, set.size));
+        return out;
+      }
+      function routeCatalogList(map = routeCatalogMap()) {
+        const order = new Map(ALLOWED_ROUTES.map((r, i) => [r, i]));
+        const pos = (r) => (order.has(r) ? order.get(r) : 99);
+        return [...map.keys()].sort((x, y) => (map.get(y) - map.get(x)) || (pos(x) - pos(y)) || x.localeCompare(y));
+      }
 
       // Arabic seller name -> English name (filled by Gemini once, then remembered)
       const EN_KEY = "shipment_extractor_en_names_v1";
@@ -1385,6 +1460,23 @@
         return { sellerName, qty: Number(tokens[qi]) };
       }
 
+      // Column headers and summary lines ("Sellers 3", "Total 45", "Seller Name, Actual") carry no seller.
+      // A line is treated as one only when EVERY word is a noise/header word AND at least one word is a header anchor,
+      // so a real line with no seller name ("استلام 4 اوردر") is still reported as unrecognized.
+      const HEADER_WORDS = new Set(["total","grand","subtotal","sum","rows","row","name","names","actual","variance","status","route","routes","date","source","no","nu","of","by","sent","fm","id","الاجمالي","الاجمالى","اجمالي","المجموع","مجموع","الكل"]);
+      const HEADER_ANCHORS = new Set(["seller","sellers","total","grand","subtotal","sum","rows","row","name","names","actual","variance","status","route","routes","date","source","count","سيلر","سلر","السيلر","الاسم","اسم","الاجمالي","الاجمالى","اجمالي","المجموع","مجموع","الكل"]);
+      function isHeaderOrSummaryLine(line) {
+        const words = normalizeActualLine(line)
+          .replace(/[=:：()\[\]{}|•*_،,;؛\t#%/\\]+/g, " ")
+          .replace(/(^|\s)[-–—]+(?=\s|$)/g, " ")
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((w) => w.toLowerCase());
+        const rest = words.filter((w) => !/^[\d.]+$/.test(w) && !DATE_LIKE.test(w));
+        if (!rest.length) return false; // numbers only: leave it to the normal parser
+        return rest.every((w) => QTY_NOISE.has(w) || HEADER_WORDS.has(w)) && rest.some((w) => HEADER_ANCHORS.has(w));
+      }
+
       function parseActual() {
         const map = new Map();
         actualExceptions = [];
@@ -1407,14 +1499,15 @@
         const processLine = (line, source) => {
           if (!line.trim()) return;
           const audit = (kind, result) => actualAudit.push({ source, line, kind, result });
+          if (isHeaderOrSummaryLine(line)) { audit("ignored", "– Header/summary: ignored"); return; }
           let work = line;
           const status = classifyException(line);
           if (status) {
             actualExceptions.push({ sellerName: actualExceptionSeller(line), status, source, rawLine: line });
-            if (status !== "مرتجع") { audit("exception", `⏸ ${status}: مش محسوب`); return; } // not ready / leave / postponed / delivery
+            if (status !== "مرتجع") { audit("exception", `⏸ ${EXC_LABEL[status] || status}: not counted`); return; } // not ready / leave / postponed / delivery
             // a return line may also carry a received quantity ("X 5 مرتجع 2"): keep the 5, drop the return part
             work = stripReturn(normalizeActualLine(line));
-            if (!/\d/.test(work)) { audit("return", "↩ مرتجع: مستبعد"); return; }
+            if (!/\d/.test(work)) { audit("return", "↩ Return: excluded"); return; }
           }
           let found = null;
           if (source === "Sheet") {
@@ -1432,15 +1525,15 @@
           } else {
             found = parseActualQuantityLine(work);
           }
-          if (found && IGNORE_NAME.test(found.sellerName.trim())) { audit("ignored", "– إجمالي: اتجاهل"); return; } // "Grand Total" style rows
+          if (found && IGNORE_NAME.test(found.sellerName.trim())) { audit("ignored", "– Total row: ignored"); return; } // "Grand Total" style rows
           if (found && add(found.sellerName, found.qty, source)) {
             if (source === "Sheet") sheetEntriesCount++;
             else actualCourierCount++;
-            audit("counted", `${status ? "↩ المرتجع اتشال، " : ""}✓ ${en(found.sellerName)} = ${found.qty}`);
+            audit("counted", `${status ? "↩ Return removed, " : ""}✓ ${en(found.sellerName)} = ${found.qty}`);
             return;
           }
-          if (/\d/.test(work)) { actualUnparsed.push({ source, line }); audit("unparsed", "✗ مش مفهوم: مش محسوب"); return; }
-          audit("ignored", "– بدون رقم: اتجاهل");
+          if (/\d/.test(work)) { actualUnparsed.push({ source, line }); audit("unparsed", "✗ Unrecognized: not counted"); return; }
+          audit("ignored", "– No number: ignored");
         };
 
         ($("courierArabicPaste")?.value || "").split(/\r?\n/).forEach((l) => processLine(l, "Courier"));
@@ -1462,7 +1555,7 @@
                 .map((r) => {
                   const hit = fmByKey.get(normalizeSeller(r.sellerName));
                   const match = fmRows.length
-                    ? (hit ? `<span class="chip chip-ok">✓ ${esc(en(hit))}</span>` : '<span class="chip chip-bad">✗ مش في FM</span>')
+                    ? (hit ? `<span class="chip chip-ok">✓ ${esc(en(hit))}</span>` : '<span class="chip chip-bad">✗ Not in FM</span>')
                     : "";
                   return `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.actual)}</td><td>${esc(r.source)}</td><td>${match}</td></tr>`;
                 })
@@ -1473,35 +1566,35 @@
         if (exceptionsBody) {
           exceptionsBody.innerHTML = actualExceptions.length
             ? actualExceptions
-                .map((r) => `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`)
+                .map((r) => `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(EXC_LABEL[r.status] || r.status)}</td><td>${esc(r.source)}</td><td>${esc(r.rawLine)}</td></tr>`)
                 .join("")
-            : `<tr><td colspan="4" class="muted" style="text-align:center;">لا توجد استثناءات</td></tr>`;
+            : `<tr><td colspan="4" class="muted" style="text-align:center;">No exceptions</td></tr>`;
         }
         const cnt = (k) => actualAudit.filter((x) => x.kind === k).length;
         const sumBox = $("actAuditSummary");
         if (sumBox) {
           if (!actualAudit.length) sumBox.innerHTML = "";
           else {
-            const parts = [`${cnt("counted")} اتحسب (اتجمعوا في ${actualRows.length} سيلر)`];
-            if (cnt("return")) parts.push(`${cnt("return")} مرتجع مستبعد`);
-            if (cnt("exception")) parts.push(`${cnt("exception")} استثناء (إجازة/مش جاهز/تأجيل/تسليم)`);
-            if (cnt("unparsed")) parts.push(`${cnt("unparsed")} مش مفهوم`);
-            if (cnt("ignored")) parts.push(`${cnt("ignored")} بدون رقم/إجمالي`);
-            sumBox.innerHTML = `<div class="check check-${cnt("unparsed") ? "bad" : "ok"}">${actualAudit.length} سطر = ${parts.join(" + ")}</div>`;
+            const parts = [`${cnt("counted")} counted (merged into ${actualRows.length} sellers)`];
+            if (cnt("return")) parts.push(`${cnt("return")} returns excluded`);
+            if (cnt("exception")) parts.push(`${cnt("exception")} exceptions`);
+            if (cnt("unparsed")) parts.push(`${cnt("unparsed")} unrecognized`);
+            if (cnt("ignored")) parts.push(`${cnt("ignored")} ignored`);
+            sumBox.innerHTML = `<div class="check check-${cnt("unparsed") ? "bad" : "ok"}">${actualAudit.length} lines = ${parts.join(" + ")}</div>`;
           }
         }
         const auditBody = $("actAuditBody");
         if (auditBody) {
           auditBody.innerHTML = actualAudit.length
             ? actualAudit.map((x) => `<tr><td>${esc(x.source)}</td><td>${esc(x.line)}</td><td>${esc(x.result)}</td></tr>`).join("")
-            : '<tr><td colspan="3" class="muted" style="text-align:center;">لا توجد أسطر</td></tr>';
+            : '<tr><td colspan="3" class="muted" style="text-align:center;">No lines</td></tr>';
         }
-        if ($("actAuditTitle")) $("actAuditTitle").textContent = `تفاصيل كل سطر (${actualAudit.length})`;
+        if ($("actAuditTitle")) $("actAuditTitle").textContent = `Line Details (${actualAudit.length})`;
         const ub = $("actUnparsedBox");
         if (ub) {
           ub.style.display = actualUnparsed.length ? "block" : "none";
           ub.innerHTML = actualUnparsed.length
-            ? `<strong>⚠ ${actualUnparsed.length} سطر فيه رقم ومتفهمش، ومش محسوب. صلّحه (اسم السيلر + الرقم) وهيتحسب:</strong><br>` +
+            ? `<strong>⚠ ${actualUnparsed.length} line(s) not understood and not counted:</strong><br>` +
               actualUnparsed.slice(0, 30).map((u) => `• <code>${esc(u.line)}</code>`).join("<br>")
             : "";
         }
@@ -1524,7 +1617,7 @@
         $("parseActualBtn").onclick = () => {
           parseActual();
           saveState(true);
-          showNote(`تم تحليل ${actualRows.length} صف.`);
+          showNote(`Parsed ${actualRows.length} rows.`);
         };
       }
       if ($("actClearBtn")) {
@@ -1539,7 +1632,7 @@
         };
       }
 
-      const EXC_REASON = { "مش جاهز": "Seller Not Ready", "إجازة": "On Leave" }; // only reasons that exist in the dropdown
+      const EXC_REASON = { "مش جاهز": "Seller Not Ready", "إجازة": "On Leave" }; // postponed has no matching dropdown option
       // yyyy-mm-dd -> M/D/YYYY (same as the Google Sheet)
       function fmtDate(v) {
         const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -1552,8 +1645,6 @@
         if (shouldParse) parseActual();
         localFuzzyLink();
         const dateVal = fmtDate(reportDate?.value || "");
-        const usedKeys = new Map();
-        const uniqueKey = (base) => { const n = usedKeys.get(base) || 0; usedKeys.set(base, n + 1); return n ? `${base}#${n}` : base; };
         const reasonByKey = new Map();
         actualExceptions.forEach((e) => {
           const k = normalizeSeller(e.sellerName);
@@ -1591,7 +1682,7 @@
             remaining -= give;
           });
           if (rows.length > 1 && m && Number(m.actual) > 0) {
-            multiRouteWarnings.push(`${en(rows[0].sellerName)}: له ${rows.length} Routes. الفعلي (${m.actual}) اتوزع بالترتيب على الـ Routes، راجع التوزيع.`);
+            multiRouteWarnings.push(`${en(rows[0].sellerName)}: ${rows.length} routes. Actual (${m.actual}) was allocated across them in order; review the split.`);
           }
         });
         fmRows.forEach((fm) => {
@@ -1599,35 +1690,35 @@
           const act = allocated.get(fm) || 0;
           const fmCount = Number(fm.shipmentCount || 0);
           const collected = act > 0;
-          const origRoute = normalizeRoute(fm.route) || "";
-          const rowKey = uniqueKey(`fm|${k}|${routeKeyOf(origRoute)}`);
-          const routeOv = normalizeRoute(rowRoutes[dayKey(rowKey)] || "");
-          const pick = reasonPicks[dayKey(rowKey)] || {};
+          const routeOrig = normalizeRoute(fm.route) || "";
+          const rk = rowKey(fm.sellerName, routeOrig);
+          const ro = collected ? null : reasonOverrides[rk];
           const row = {
-            rowKey, kind: "fm", origRoute,
             date: dateVal,
             seller: en(fm.sellerName),
             fmCount,
             status: collected ? "Collected" : "Not Collected",
-            reason: collected ? "" : ("r" in pick ? pick.r : (reasonByKey.get(k) || "")),
-            route: routeOv || origRoute,
+            reason: collected ? "" : (ro && "reason" in ro ? ro.reason : (reasonByKey.get(k) || "")),
+            route: rowRouteOverrides[rk] ? normalizeRoute(rowRouteOverrides[rk]) : routeOrig,
+            routeOrig, rk,
             actual: act,
             variance: act - fmCount,
-            notCollectedReason: collected ? "" : ("n" in pick ? pick.n : "")
+            notCollectedReason: ro && "nc" in ro ? ro.nc : ""
           };
           (collected ? dash1Rows : dash2Rows).push(row);
         });
         map.forEach((act, key) => {
           if (!seen.has(key) && Number(act.actual || 0) > 0) {
-            const origRoute = ALLOWED_ROUTES[6]; // written data (not from an FM image) belongs to New Nozha VPU
+            const routeOrig = routeOverrides[key] ? normalizeRoute(routeOverrides[key]) : DEFAULT_EXTRA_ROUTE;
+            const rk = rowKey(act.sellerName, routeOrig);
             dash1Rows.push({
-              rowKey: uniqueKey(`x|${key}`), kind: "extra", ovKey: key, origRoute,
               date: dateVal,
               seller: en(act.sellerName),
               fmCount: 0,
               status: "Collected",
               reason: "",
-              route: normalizeRoute(routeOverrides[key] || "") || origRoute,
+              route: rowRouteOverrides[rk] ? normalizeRoute(rowRouteOverrides[rk]) : routeOrig,
+              routeOrig, rk,
               actual: Number(act.actual || 0),
               variance: Number(act.actual || 0),
               notCollectedReason: ""
@@ -1639,165 +1730,169 @@
         if (shouldOpenTab) openTab("tab3");
       }
 
-      // a cell that contains a quote or tab is quoted, so Sheets / Excel never swallow the rows after it
-      function tsvCell(v) {
-        const s = String(v ?? "").replace(/[\r\n]+/g, " ");
-        return /["\t]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-      }
-      const TSV_HEAD = "Date\tSeller Sent By FM\tCount of Shipments\tStatus\tReason\tRoute\tActual Nu Shipments\tVariance\tReason of Not Collected";
+      const cleanTsvValue = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
+      const TSV_HEAD = "Date\tSeller Sent By FM\tCount of Shipments\tStatus\tReason\tRoute\tDA Actual Collected\tVariance\tReason of Not Collected";
       const rowToCells = (r) => [
         r.date, r.seller, r.fmCount,
         r.status || (Number(r.actual) > 0 ? "Collected" : "Not Collected"),
-        r.reason ?? "", r.route, r.actual, r.variance, r.notCollectedReason ?? ""
+        reasonNorm(r.reason), r.route, r.actual, r.variance, reasonNorm(r.notCollectedReason)
       ];
-      const matrixToTsv = (m) => m.map((row) => row.map(tsvCell).join("\t")).join("\n");
-      const dashMatrix = (rows) => [TSV_HEAD.split("\t"), ...rows.map(rowToCells)];
-      const dash1ToTsv = () => matrixToTsv(dashMatrix(dash1Rows));
-      const dash2ToTsv = () => matrixToTsv(dashMatrix(dash2Rows));
-      const allMatrix = () => [TSV_HEAD.split("\t"), ...dash1Rows.map(rowToCells), ...dash2Rows.map(rowToCells)];
+      const dash1ToTsv = () => [TSV_HEAD, ...dash1Rows.map((r) => rowToCells(r).map(cleanTsvValue).join("\t"))].join("\n");
+      const dash2ToTsv = () => [TSV_HEAD, ...dash2Rows.map((r) => rowToCells(r).map(cleanTsvValue).join("\t"))].join("\n");
 
-      function routeCellHtml(r) {
-        const changed = r.route !== r.origRoute;
-        return `<button type="button" class="route-btn${changed ? " changed" : ""}" data-rk="${esc(r.rowKey)}" title="${esc(r.route)}" aria-label="Route"><span class="route-name">${esc(r.route || "—")}</span><span aria-hidden="true">▾</span></button>` +
-          (changed ? `<button type="button" class="route-reset" data-reset="${esc(r.rowKey)}" title="${esc("الرجوع للأصل: " + r.origRoute)}">↺</button>` : "");
-      }
-
-      function reasonSelectHtml(r, field) {
-        const val = field === "r" ? r.reason : r.notCollectedReason;
-        const opts = ['<option value=""></option>'].concat(REASON_OPTIONS.map((o) => `<option value="${esc(o)}"${o === val ? " selected" : ""}>${esc(o)}</option>`));
-        return `<select class="reason-select${val ? " has-value" : ""}" data-rk="${esc(r.rowKey)}" data-f="${field}" name="reason-${field}" autocomplete="off" aria-label="${field === "r" ? "Reason" : "Reason of Not Collected"}">${opts.join("")}</select>`;
-      }
-
-      const findRow = (rowKey) => dash1Rows.find((r) => r.rowKey === rowKey) || dash2Rows.find((r) => r.rowKey === rowKey);
-
-      function setRowRoute(row, route) {
-        const value = normalizeRoute(route);
-        if (row.kind === "extra") {
-          if (!value || value === row.origRoute) delete routeOverrides[row.ovKey];
-          else routeOverrides[row.ovKey] = value;
-          persistRoutes();
-        } else {
-          const k = dayKey(row.rowKey);
-          if (!value || value === row.origRoute) delete rowRoutes[k];
-          else rowRoutes[k] = value;
-          persistRowRoutes();
-        }
-        reconcile({ parse: false, openTab: false });
-      }
-
-      // ===== Floating route picker (not clipped by scrolling tables) =====
-      const routePopup = (() => {
-        const el = document.createElement("div");
-        el.className = "route-popup";
-        el.hidden = true;
-        el.innerHTML = '<input type="text" class="route-popup-input" name="rp-search" placeholder="ابحث عن Route..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-label="Route search" /><div class="route-popup-list" role="listbox"></div>';
-        document.body.appendChild(el);
-        return el;
-      })();
-      let popupCtx = null;
-
-      function routeOptions() {
-        const sellers = new Map();
-        const add = (route, seller) => {
-          const rt = normalizeRoute(route);
-          if (!rt || PARTNER_NOZHA.test(rt)) return;
-          if (!sellers.has(rt)) sellers.set(rt, new Set());
-          if (seller) sellers.get(rt).add(seller);
+      // ===== Daily summary: shared by the strip, the email copy, the PNG snapshot and the Excel workbook =====
+      const hubOf = (r) => String(r.hub || r.route || routeOverrides[normalizeSeller(r.seller)] || "").trim() || "Unassigned";
+      const zoneOf = (r) => {
+        const z = String(r.zone || "").trim();
+        if (z) return z;
+        return hubOf(r).replace(/^EG-(?:Primary|Secondary)\s*-?\s*(?:VDO-PUS\s*)?/i, "").replace(/\s+VPU$/i, "").replace(/^(?:vpu|hub)\s+/i, "").trim() || "Unassigned";
+      };
+      function computeSummary() {
+        const c = Array.isArray(dash1Rows) ? dash1Rows : [];
+        const n = Array.isArray(dash2Rows) ? dash2Rows : [];
+        const num = (v) => Number(v || 0) || 0;
+        const sumOf = (rows, k) => rows.reduce((t, r) => t + num(r[k]), 0);
+        const fmSellers = n.length + c.filter((r) => num(r.fmCount) > 0).length;
+        const pct = fmSellers ? (n.length / fmSellers) * 100 : 0;
+        const hubs = new Map(); // hub -> collected shipments
+        c.forEach((r) => { const h = hubOf(r); hubs.set(h, (hubs.get(h) || 0) + num(r.actual)); });
+        n.forEach((r) => { const h = hubOf(r); if (!hubs.has(h)) hubs.set(h, 0); });
+        const hubList = [...hubs.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        const top = hubList[0] || null;
+        const low = hubList.length > 1 ? hubList[hubList.length - 1] : null;
+        const zones = new Map(); // zone -> distinct sellers collected
+        c.forEach((r) => {
+          if (num(r.actual) <= 0) return;
+          const z = zoneOf(r);
+          if (!zones.has(z)) zones.set(z, new Set());
+          zones.get(z).add(String(r.seller || "").toLowerCase());
+        });
+        const zoneList = [...zones.entries()].map(([z, set]) => [z, set.size]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        const zone = zoneList[0] || null;
+        return {
+          metrics: [
+            { label: "Not Collected Ratio", value: `${pct.toFixed(1)}%`, sub: `${n.length} / ${fmSellers}` },
+            { label: "Top Hub", value: top ? top[0] : "—", sub: top ? `${top[1]} shp` : "" },
+            { label: "Lowest Hub", value: low ? low[0] : "—", sub: low ? `${low[1]} shp` : "" },
+            { label: "Top Zone · Sellers Collected", value: zone ? zone[0] : "—", sub: zone ? `${zone[1]} sellers` : "" }
+          ],
+          totals: {
+            fmSellers, collected: c.length, notCollected: n.length,
+            fmShipments: sumOf(c, "fmCount") + sumOf(n, "fmCount"), collectedShipments: sumOf(c, "actual")
+          },
+          hubs: hubList, zones: zoneList, pct
         };
-        ALLOWED_ROUTES.forEach((r) => add(r));
-        fmRows.forEach((r) => add(r.route, normalizeSeller(r.sellerName)));
-        [...dash1Rows, ...dash2Rows].forEach((r) => add(r.route, normalizeSeller(r.seller)));
-        Object.values(routeOverrides).forEach((r) => add(r));
-        Object.values(rowRoutes).forEach((r) => add(r));
-        return [...sellers.entries()].map(([name, set]) => ({ name, count: set.size })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      }
+      function renderSummaryStrip() {
+        const el = $("summaryStrip");
+        if (!el) return;
+        const S = computeSummary();
+        const [mRatio, mTop, mLow, mZone] = S.metrics;
+        const topN = S.hubs[0] ? S.hubs[0][1] : 0;
+        const lowN = S.hubs.length > 1 ? S.hubs[S.hubs.length - 1][1] : 0;
+        const zoneN = S.zones[0] ? S.zones[0][1] : 0;
+        const w = (v, max) => (max > 0 && v > 0 ? Math.max(2, Math.min(100, (v / max) * 100)) : 0).toFixed(1);
+        const R = 16, C = 2 * Math.PI * R, arc = (Math.min(100, Math.max(0, S.pct)) / 100) * C;
+        const donut = `<svg class="sum-donut" viewBox="0 0 40 40" width="44" height="44" aria-hidden="true">` +
+          `<circle cx="20" cy="20" r="${R}" fill="none" stroke-width="5" style="stroke:var(--em)"/>` +
+          `<circle cx="20" cy="20" r="${R}" fill="none" stroke-width="5" style="stroke:var(--gold)" stroke-dasharray="${arc.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 20 20)"/></svg>`;
+        const bar = (width, cls) => `<div class="sum-bar"><span${cls ? ` class="${cls}"` : ""} style="width:${width}%"></span></div>`;
+        const tile = (m, barHtml, trail) =>
+          `<div class="sum-tile"><div class="sum-body"><div class="sum-label">${esc(m.label)}</div>` +
+          `<div class="sum-value" title="${esc(m.value)}">${esc(m.value)}</div><div class="sum-sub">${esc(m.sub || "\u00a0")}</div>${barHtml}</div>${trail || ""}</div>`;
+        const hubRows = S.hubs.slice(0, 10).map(([h, n]) =>
+          `<div class="hub-row"><span class="hub-name" title="${esc(h)}">${esc(h)}</span>${bar(w(n, topN))}<span class="hub-val">${n}</span></div>`).join("");
+        el.innerHTML =
+          `<div class="card-head"><h2>Daily Summary</h2><span class="badge">${esc(reportDateValue())}</span></div>` +
+          `<div class="sum-tiles">` +
+            tile(mRatio, bar(S.pct.toFixed(1), "gold"), donut) +
+            tile(mTop, bar(w(topN, topN))) +
+            tile(mLow, bar(w(lowN, topN))) +
+            tile(mZone, bar(w(zoneN, S.totals.collected))) +
+          `</div>` +
+          (S.hubs.length > 1 ? `<div class="hub-chart"><p class="section-label" style="margin-bottom:4px;">Collected by Hub</p>${hubRows}</div>` : "");
       }
 
-      function renderPopupList() {
-        if (!popupCtx) return;
-        const input = routePopup.querySelector(".route-popup-input");
-        const list = routePopup.querySelector(".route-popup-list");
-        const q = input.value.trim().toLowerCase();
-        const qk = routeKeyOf(q);
-        const found = routeOptions().filter((o) => !q || o.name.toLowerCase().includes(q) || (qk && routeKeyOf(o.name).includes(qk)));
-        let html = found.map((o) =>
-          `<div class="route-opt${o.name === popupCtx.current ? " is-current" : ""}" role="option" data-name="${esc(o.name)}"><span class="route-opt-name">${esc(o.name)}</span><span class="route-opt-count">${o.count}</span></div>`).join("");
-        const typed = input.value.trim();
-        if (typed && !found.some((o) => o.name.toLowerCase() === typed.toLowerCase())) {
-          html += `<div class="route-opt" role="option" data-name="${esc(typed)}"><span class="route-opt-name">➕ استخدم "${esc(typed)}" كـ Route جديد</span></div>`;
-        }
-        list.innerHTML = html || '<div class="route-empty">مفيش نتائج</div>';
-        const first = list.querySelector(".route-opt");
-        if (first) first.classList.add("active");
+      // Email / PNG markup: inline styles + tables only (Gmail/Outlook safe), 700px wide, fixed layout, tight padding
+      const EM = { em: "#0F5132", mid: "#146C43", gold: "#C9A227", soft: "#FBF3D5", mint: "#E9F2EC", line: "#D9E4DC", ink: "#1F2D26", gT: "#DFF1E5", gX: "#146C43", rT: "#FBE3E4", rX: "#A02334" };
+      const EMAIL_W = 700;
+      const reportDateValue = () => $("reportDate")?.value || new Date().toISOString().slice(0, 10);
+      const numOf = (v) => Number(v || 0) || 0;
+      const signedOf = (v) => (numOf(v) > 0 ? `+${numOf(v)}` : String(numOf(v)));
+      const sumOfRows = (rows, k) => rows.reduce((a, r) => a + numOf(r[k]), 0);
+
+      function emailText() {
+        const S = computeSummary(), t = S.totals;
+        const notReason = (r) => reasonNorm(r.reason) || reasonNorm(r.notCollectedReason);
+        return [
+          `Shipment Collection Summary - ${reportDateValue()}`,
+          ...S.metrics.map((m) => `${m.label}: ${m.sub ? `${m.value} (${m.sub})` : m.value}`),
+          `Totals: FM sellers ${t.fmSellers} | Collected ${t.collected} | Not collected ${t.notCollected} | FM shipments ${t.fmShipments} | Collected shipments ${t.collectedShipments}`,
+          "",
+          `COLLECTED (${dash1Rows.length})`,
+          ["Seller", "Route", "FM", "DA Actual Collected", "Var", "Status"].join(" | "),
+          ...dash1Rows.map((r) => [r.seller, r.route, numOf(r.fmCount), numOf(r.actual), signedOf(r.variance), r.status || "Collected"].join(" | ")),
+          ["TOTAL", "", sumOfRows(dash1Rows, "fmCount"), sumOfRows(dash1Rows, "actual"), signedOf(sumOfRows(dash1Rows, "variance")), ""].join(" | "),
+          "",
+          `NOT COLLECTED (${dash2Rows.length})`,
+          ["Seller", "Route", "FM", "Var", "Reason"].join(" | "),
+          ...dash2Rows.map((r) => [r.seller, r.route, numOf(r.fmCount), signedOf(r.variance), notReason(r)].join(" | ")),
+          ["TOTAL", "", sumOfRows(dash2Rows, "fmCount"), signedOf(sumOfRows(dash2Rows, "variance")), ""].join(" | ")
+        ].join("\n");
       }
 
-      function closeRoutePopup() {
-        routePopup.hidden = true;
-        popupCtx = null;
+      function emailHtml(withTables = true) {
+        const S = computeSummary(), t = S.totals, W = EMAIL_W;
+        const F = "font-family:Arial,Helvetica,sans-serif;";
+        const td = (style, inner, attrs) => `<td ${attrs || ""} style="${F}${style}">${inner}</td>`;
+        const open = (extra) => `<table role="presentation" width="${W}" cellpadding="0" cellspacing="0" border="0" style="width:${W}px;max-width:100%;border-collapse:collapse;table-layout:fixed;${extra || ""}">`;
+
+        const head = `${open()}<tr>` +
+          td(`background:${EM.em};color:#ffffff;font-size:13px;font-weight:700;padding:6px 10px;border-bottom:2px solid ${EM.gold};`, "Shipment Collection Summary", 'width="470"') +
+          td(`background:${EM.em};color:${EM.gold};font-size:11px;font-weight:700;padding:6px 10px;text-align:right;border-bottom:2px solid ${EM.gold};`, esc(reportDateValue()), 'width="230"') +
+          `</tr></table>`;
+        const strip = `${open("margin-top:6px;")}<tr>` + S.metrics.map((m) => td(`background:${EM.em};border:1px solid ${EM.gold};padding:4px 8px;vertical-align:top;`,
+          `<div style="font-size:9.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:${EM.gold};">${esc(m.label)}</div>` +
+          `<div style="font-size:11.5px;font-weight:700;color:#ffffff;">${esc(m.value)}${m.sub ? ` <span style="font-weight:400;color:#d8e8de;font-size:10.5px;">${esc(m.sub)}</span>` : ""}</div>`,
+          `width="${W / 4}"`)).join("") + `</tr><tr>` +
+          td(`background:#F4F8F5;border:1px solid ${EM.line};padding:4px 8px;font-size:10.5px;color:${EM.ink};`,
+            `FM sellers <b>${t.fmSellers}</b> &nbsp;|&nbsp; Collected <b>${t.collected}</b> &nbsp;|&nbsp; Not collected <b>${t.notCollected}</b> &nbsp;|&nbsp; FM shipments <b>${t.fmShipments}</b> &nbsp;|&nbsp; Collected shipments <b>${t.collectedShipments}</b>`, 'colspan="4"') +
+          `</tr></table>`;
+        if (!withTables) return `<div style="width:${W}px;max-width:100%;${F}">${head}${strip}</div>`;
+
+        const detail = (title, cols, rows) => {
+          const banner = `${open("margin-top:8px;")}<tr>${td(`background:${EM.mid};color:#ffffff;font-size:11px;font-weight:700;padding:3px 8px;border-left:3px solid ${EM.gold};`, esc(title))}</tr></table>`;
+          const th = cols.map((c) => td(`background:${EM.mint};color:${EM.em};font-size:10.5px;font-weight:700;padding:3px 5px;border-bottom:2px solid ${EM.gold};text-align:${c.al};`, esc(c.h), `width="${c.w}"`)).join("");
+          const base = (al) => `font-size:10.5px;color:${EM.ink};padding:3px 5px;border-bottom:1px solid ${EM.line};text-align:${al};word-wrap:break-word;overflow-wrap:anywhere;`;
+          const body = rows.length
+            ? rows.map((r) => "<tr>" + cols.map((c) => td(base(c.al) + (c.tint ? c.tint(r) : ""), esc(String(c.get(r) ?? "")))).join("") + "</tr>").join("")
+            : `<tr>${td(base("center") + "color:#5E6E65;font-style:italic;", "No rows", `colspan="${cols.length}"`)}</tr>`;
+          const tot = "<tr>" + cols.map((c, i) => td(`background:${EM.soft};font-size:10.5px;font-weight:700;color:${EM.em};padding:4px 5px;border-top:1px solid ${EM.em};border-bottom:3px double ${EM.em};text-align:${c.al};`,
+            esc(i === 0 ? "TOTAL" : c.total ? c.total(rows) : ""))).join("") + "</tr>";
+          return `${banner}${open()}<tr>${th}</tr>${body}${tot}</table>`;
+        };
+        const sumCol = (k) => (rows) => String(sumOfRows(rows, k));
+        const sumVar = (rows) => signedOf(sumOfRows(rows, "variance"));
+        const varTint = (r) => (numOf(r.variance) > 0 ? `background:${EM.gT};color:${EM.gX};font-weight:700;` : numOf(r.variance) < 0 ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : "");
+        const colCollected = [
+          { h: "Seller", al: "left", w: 215, get: (r) => r.seller },
+          { h: "Route", al: "left", w: 145, get: (r) => r.route },
+          { h: "FM", al: "center", w: 45, get: (r) => numOf(r.fmCount), total: sumCol("fmCount") },
+          { h: "DA Actual Collected", al: "center", w: 95, get: (r) => numOf(r.actual), total: sumCol("actual") },
+          { h: "Var", al: "center", w: 55, get: (r) => signedOf(r.variance), tint: varTint, total: sumVar },
+          { h: "Status", al: "center", w: 145, get: (r) => r.status || "Collected", tint: () => `background:${EM.gT};color:${EM.gX};font-weight:700;` }
+        ];
+        const colNot = [
+          { h: "Seller", al: "left", w: 210, get: (r) => r.seller },
+          { h: "Route", al: "left", w: 150, get: (r) => r.route },
+          { h: "FM", al: "center", w: 45, get: (r) => numOf(r.fmCount), total: sumCol("fmCount") },
+          { h: "Var", al: "center", w: 55, get: (r) => signedOf(r.variance), tint: (r) => (numOf(r.variance) ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : ""), total: sumVar },
+          { h: "Reason", al: "left", w: 240, get: (r) => reasonNorm(r.reason) || reasonNorm(r.notCollectedReason) }
+        ];
+        return `<div style="width:${W}px;max-width:100%;background:#ffffff;${F}">${head}${strip}` +
+          detail(`Collected - ${dash1Rows.length} seller${dash1Rows.length === 1 ? "" : "s"}`, colCollected, dash1Rows) +
+          detail(`Not Collected - ${dash2Rows.length} seller${dash2Rows.length === 1 ? "" : "s"}`, colNot, dash2Rows) + `</div>`;
       }
-
-      function openRoutePopup(anchor, current, onPick) {
-        popupCtx = { current, onPick, anchor };
-        const input = routePopup.querySelector(".route-popup-input");
-        input.value = "";
-        renderPopupList();
-        routePopup.hidden = false;
-        const r = anchor.getBoundingClientRect();
-        const width = Math.min(Math.max(r.width, 360), window.innerWidth - 16);
-        const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
-        routePopup.style.width = width + "px";
-        routePopup.style.left = left + "px";
-        const below = window.innerHeight - r.bottom;
-        if (below < 330 && r.top > below) { routePopup.style.top = "auto"; routePopup.style.bottom = (window.innerHeight - r.top + 4) + "px"; }
-        else { routePopup.style.bottom = "auto"; routePopup.style.top = (r.bottom + 4) + "px"; }
-        input.focus({ preventScroll: true });
-      }
-
-      (() => {
-        const input = routePopup.querySelector(".route-popup-input");
-        const pick = (name) => { const ctx = popupCtx; closeRoutePopup(); if (ctx && name) ctx.onPick(name); };
-        input.addEventListener("input", renderPopupList);
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") closeRoutePopup();
-          if (e.key === "Enter") { e.preventDefault(); const first = routePopup.querySelector(".route-opt"); if (first) pick(first.dataset.name); }
-        });
-        routePopup.addEventListener("mousedown", (e) => {
-          const opt = e.target.closest(".route-opt");
-          if (opt) { e.preventDefault(); pick(opt.dataset.name); }
-        });
-        document.addEventListener("mousedown", (e) => {
-          if (popupCtx && !routePopup.contains(e.target) && !(popupCtx.anchor && popupCtx.anchor.contains(e.target))) closeRoutePopup();
-        });
-        window.addEventListener("scroll", (e) => { if (popupCtx && !routePopup.contains(e.target)) closeRoutePopup(); }, true);
-        window.addEventListener("resize", closeRoutePopup);
-      })();
-
-      // table cells: route button, reset, reason dropdown (Dashboard 1 + Dashboard 2)
-      ["dash1Body", "dash2Body"].forEach((id) => {
-        const tb = $(id);
-        if (!tb) return;
-        tb.addEventListener("click", (e) => {
-          const reset = e.target.closest("button[data-reset]");
-          if (reset) { const row = findRow(reset.dataset.reset); if (row) setRowRoute(row, ""); return; }
-          const btn = e.target.closest("button.route-btn");
-          if (!btn) return;
-          const row = findRow(btn.dataset.rk);
-          if (row) openRoutePopup(btn, row.route, (name) => setRowRoute(row, name));
-        });
-        tb.addEventListener("change", (e) => {
-          const sel = e.target.closest("select.reason-select");
-          if (!sel) return;
-          const row = findRow(sel.dataset.rk);
-          if (!row) return;
-          const k = dayKey(row.rowKey);
-          const pick = reasonPicks[k] || (reasonPicks[k] = {});
-          pick[sel.dataset.f] = sel.value;
-          persistReasons();
-          if (sel.dataset.f === "r") row.reason = sel.value; else row.notCollectedReason = sel.value;
-          sel.classList.toggle("has-value", !!sel.value);
-          if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
-          saveState(true);
-        });
-      });
 
       function renderFinal() {
         let sum = 0;
@@ -1806,19 +1901,39 @@
           sum += Number(r.actual || 0);
           if (!r.fmCount) extra++;
         });
-        const rowHtml = (r, notCollectedTable) => {
+        const catalog = routeCatalogList();
+        const routeSet = new Set(catalog);
+        const optsBase = catalog.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+        const reasonBase = '<option value=""></option>' + REASON_OPTIONS.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+        const pick = (html, v) => html.replace(`value="${esc(v)}">`, () => `value="${esc(v)}" selected>`);
+        const routeCell = (r, d, i) => {
+          const cur = String(r.route ?? "");
+          let opts = optsBase;
+          if (!cur) opts = '<option value="" selected></option>' + opts;
+          else if (!routeSet.has(cur)) opts = `<option value="${esc(cur)}" selected>${esc(cur)}</option>` + opts;
+          else opts = pick(opts, cur);
+          const changed = r.routeOrig !== undefined && r.route !== r.routeOrig;
+          return `<td><div class="cell-edit"><select class="cell-select route-select${changed ? " changed" : ""}" data-d="${d}" data-i="${i}" name="route-${d}-${i}" autocomplete="off" aria-label="Route">${opts}</select>` +
+            (changed ? `<button type="button" class="cell-reset" data-d="${d}" data-i="${i}" title="Reset to original route" aria-label="Reset route">↺</button>` : "") + "</div></td>";
+        };
+        const reasonCell = (val, f, i) => {
+          const v = reasonNorm(val);
+          return `<td><select class="cell-select reason-select${v ? " has" : ""}" data-d="2" data-i="${i}" data-f="${f}" name="reason-${f}-${i}" autocomplete="off" aria-label="Reason">${v ? pick(reasonBase, v) : reasonBase}</select></td>`;
+        };
+        const rowHtml = (d) => (r, i) => {
           const cells = rowToCells(r);
           const cls = cells[3] === "Collected" ? "chip chip-ok" : "chip chip-bad";
-          return "<tr>" + cells.map((c, i) => {
-            if (i === 3) return `<td><span class="${cls}">${esc(c)}</span></td>`;
-            if (i === 5) return `<td>${routeCellHtml(r)}</td>`;
-            if (notCollectedTable && (i === 4 || i === 8)) return `<td>${reasonSelectHtml(r, i === 4 ? "r" : "n")}</td>`;
+          return "<tr>" + cells.map((c, idx) => {
+            if (idx === 3) return `<td><span class="${cls}">${esc(c)}</span></td>`;
+            if (idx === 5) return routeCell(r, d, i);
+            if (d === 2 && idx === 4) return reasonCell(r.reason, "reason", i);
+            if (d === 2 && idx === 8) return reasonCell(r.notCollectedReason, "nc", i);
             return `<td>${esc(c)}</td>`;
           }).join("") + "</tr>";
         };
         const emptyRow = '<tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr>';
-        if ($("dash1Body")) $("dash1Body").innerHTML = dash1Rows.length ? dash1Rows.map((r) => rowHtml(r, false)).join("") : emptyRow;
-        if ($("dash2Body")) $("dash2Body").innerHTML = dash2Rows.length ? dash2Rows.map((r) => rowHtml(r, true)).join("") : emptyRow;
+        if ($("dash1Body")) $("dash1Body").innerHTML = dash1Rows.length ? dash1Rows.map(rowHtml(1)).join("") : emptyRow;
+        if ($("dash2Body")) $("dash2Body").innerHTML = dash2Rows.length ? dash2Rows.map(rowHtml(2)).join("") : emptyRow;
         if ($("kpi1Rows")) $("kpi1Rows").textContent = String(dash1Rows.length);
         if ($("kpi1ActSum")) $("kpi1ActSum").textContent = String(sum);
         if ($("kpi1Extra")) $("kpi1Extra").textContent = String(extra);
@@ -1827,55 +1942,62 @@
         setPill("dash2Status", dash2Rows.length ? "done" : "waiting", dash2Rows.length ? "Done" : "Waiting");
         if ($("dash1TextView")) $("dash1TextView").textContent = dash1ToTsv();
         if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
+        renderSummaryStrip();
         renderActual();
-        renderSummary();
         renderChecks();
         renderManualLinks();
       }
 
-      function renderSummary() {
-        const grid = $("summaryGrid");
-        const hubs = $("hubList");
-        if (!grid || !hubs) return;
-        if (!dash1Rows.length && !dash2Rows.length) {
-          grid.innerHTML = '<p class="muted" style="grid-column:1/-1;">اضغط "مطابقة" وهتظهر هنا ملخص اليوم.</p>';
-          hubs.innerHTML = "";
-          return;
+      // Inline editors in both dashboards (event delegation: one listener per table body)
+      const dashRowOf = (el) => (el.dataset.d === "1" ? dash1Rows : dash2Rows)[Number(el.dataset.i)];
+      const dashChange = (e) => {
+        const sel = e.target.closest("select.cell-select");
+        if (!sel) return;
+        const r = dashRowOf(sel);
+        if (!r) return;
+        if (sel.classList.contains("route-select")) {
+          r.route = sel.value;
+          if (r.rk) {
+            if (sel.value && sel.value !== r.routeOrig) rowRouteOverrides[r.rk] = sel.value;
+            else delete rowRouteOverrides[r.rk];
+            persistRowRoutes();
+          }
+          renderFinal();
+          saveState();
+        } else {
+          const f = sel.dataset.f;
+          if (f === "reason") r.reason = sel.value; else r.notCollectedReason = sel.value;
+          if (r.rk) {
+            (reasonOverrides[r.rk] = reasonOverrides[r.rk] || {})[f] = sel.value;
+            persistReasons();
+          }
+          sel.classList.toggle("has", !!sel.value);
+          if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
+          saveState();
         }
-        const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, Math.round((a / b) * 100))) : 0);
-        const all = [...dash1Rows, ...dash2Rows];
-        const fmTotal = all.reduce((s, r) => s + Number(r.fmCount || 0), 0);
-        const actTotal = all.reduce((s, r) => s + Number(r.actual || 0), 0);
-        const collectedFm = dash1Rows.reduce((s, r) => s + (r.fmCount ? Math.min(Number(r.actual || 0), Number(r.fmCount)) : 0), 0);
-        const shortfall = all.reduce((s, r) => s + Math.max(0, Number(r.fmCount || 0) - Number(r.actual || 0)), 0);
-        const extraActual = dash1Rows.filter((r) => !r.fmCount).reduce((s, r) => s + Number(r.actual || 0), 0);
-        const fmSellers = new Set(all.filter((r) => r.fmCount).map((r) => normalizeSeller(r.seller))).size;
-        const missSellers = new Set(dash2Rows.map((r) => normalizeSeller(r.seller))).size;
-        const rate = pct(collectedFm, fmTotal);
-        const card = (label, body, barPct, barCls, sub) =>
-          `<div class="sum-card"><div class="sum-label">${label}</div><div class="sum-body">${body}</div>` +
-          `<div class="mini-bar ${barCls}"><span style="width:${barPct}%"></span></div><div class="sum-sub">${sub}</div></div>`;
-        grid.innerHTML =
-          card("Collection Rate", `<div class="donut" style="--p:${rate}"><span>${rate}%</span></div>`, rate, "ok", `${collectedFm} / ${fmTotal} shipments`) +
-          card("FM Shipments", `<div class="sum-value">${fmTotal}</div>`, pct(collectedFm, fmTotal), "", `${fmSellers} sellers`) +
-          card("Actual Received", `<div class="sum-value">${actTotal}</div>`, Math.min(100, pct(actTotal, fmTotal)), "ok", `Extra: ${extraActual}`) +
-          card("Not Collected", `<div class="sum-value">${missSellers}</div>`, pct(missSellers, fmSellers), "bad", `${shortfall} shipments short`);
-
-        const byHub = new Map();
-        dash1Rows.forEach((r) => { const h = r.route || "—"; byHub.set(h, (byHub.get(h) || 0) + Number(r.actual || 0)); });
-        const list = [...byHub.entries()].sort((a, b) => b[1] - a[1]);
-        const max = list.length ? Math.max(1, list[0][1]) : 1;
-        hubs.innerHTML = list.length
-          ? list.map(([name, n]) =>
-              `<div class="hub-row" title="${esc(name)}"><span class="hub-name"><bdi>${esc(name)}</bdi></span><span class="hub-bar"><span style="width:${Math.min(100, Math.round((n / max) * 100))}%"></span></span><span class="hub-count">${n}</span></div>`).join("")
-          : '<p class="muted">لا توجد شحنات مستلمة.</p>';
-      }
+      };
+      const dashClick = (e) => {
+        const btn = e.target.closest("button.cell-reset");
+        if (!btn) return;
+        const r = dashRowOf(btn);
+        if (!r) return;
+        r.route = r.routeOrig ?? r.route;
+        if (r.rk) { delete rowRouteOverrides[r.rk]; persistRowRoutes(); }
+        renderFinal();
+        saveState();
+      };
+      ["dash1Body", "dash2Body"].forEach((id) => {
+        const el = $(id);
+        if (!el) return;
+        el.addEventListener("change", dashChange);
+        el.addEventListener("click", dashClick);
+      });
 
       function renderChecks() {
         const box = $("checkBox");
         if (!box) return;
         if (!dash1Rows.length && !dash2Rows.length) {
-          box.innerHTML = '<p class="muted">اضغط "مطابقة" وهتظهر هنا نتيجة فحص الأرقام.</p>';
+          box.innerHTML = '<p class="muted">No checks yet.</p>';
           return;
         }
         const sum = (rows, f) => rows.reduce((s, r) => s + Number(r[f] || 0), 0);
@@ -1884,54 +2006,48 @@
         const actTotal = actualRows.reduce((s, r) => s + Number(r.actual || 0), 0);
         const actTables = sum(dash1Rows, "actual") + sum(dash2Rows, "actual");
         const extras = dash1Rows.filter((r) => !r.fmCount);
-        const returns = actualExceptions.filter((e) => e.status === "مرتجع").length;
         const chips = [];
-        const warns = []; // { cls, text, actions }
-        const btn = (label, attrs) => `<button type="button" class="btn btn-secondary btn-xs" ${attrs}>${label}</button>`;
-
-        if (fmTotal === fmTables) chips.push(`<span class="chip chip-ok">✓ FM ${fmTotal}</span>`);
-        else warns.push({ cls: "bad", text: `✗ إجمالي FM مش متطابق: المستخرج ${fmTotal} والجدولين ${fmTables}`, actions: "" });
-        if (actTotal === actTables) chips.push(`<span class="chip chip-ok">✓ Actual ${actTotal}</span>`);
-        else warns.push({ cls: "bad", text: `✗ إجمالي الفعلي مش متطابق: المدخل ${actTotal} والجدولين ${actTables}`, actions: "" });
+        const issues = [];
+        const ok = (text) => chips.push(`<span class="chip chip-ok">${text}</span>`);
+        const issue = (cls, text, act, label) => issues.push(
+          `<div class="chk-row ${cls}"><div class="chk-text">${text}</div>` +
+          (act ? `<button type="button" class="btn btn-secondary chk-btn" data-chk="${act}">${label}</button>` : "") + "</div>");
+        if (fmTotal === fmTables) ok(`✓ FM total ${fmTotal}`);
+        else issue("bad", `✗ FM total mismatch: extracted ${fmTotal}, tables ${fmTables}`, "dash", "View tables");
+        if (actTotal === actTables) ok(`✓ Actual total ${actTotal}`);
+        else issue("bad", `✗ Actual total mismatch: input ${actTotal}, tables ${actTables}`, "dash", "View tables");
         if (actualUnparsed.length) {
-          warns.push({ cls: "bad", text: `✗ ${actualUnparsed.length} سطر فيه رقم ومتفهمش (مش محسوب): ` + actualUnparsed.slice(0, 5).map((u) => `<code>${esc(u.line)}</code>`).join(" ، "), actions: btn("افتح تبويب 2", 'data-act="tab2"') });
+          issue("bad", `✗ ${actualUnparsed.length} unrecognized line(s) (not counted)` +
+            `<details class="chk-details"><summary>Show lines</summary>${actualUnparsed.slice(0, 30).map((u) => `• <code>${esc(u.line)}</code>`).join("<br>")}</details>`,
+            "actual", "Open Actual Data");
         } else {
-          chips.push('<span class="chip chip-ok">✓ All lines parsed</span>');
+          ok("✓ All numeric lines parsed");
         }
-        if (returns) chips.push(`<span class="chip chip-info">↩ ${returns} returns excluded</span>`);
-
         const notCollectedNames = [...new Set(dash2Rows.map((r) => r.seller))];
         const lookalikes = extras.map((r) => ({ r, s: suggestionsFor(r.seller, notCollectedNames).filter((x) => x.sc >= 0.6)[0] })).filter((x) => x.s);
-        lookalikes.forEach((x) => {
-          warns.push({ cls: "bad", text: `✗ <bdi>${esc(x.r.seller)}</bdi> ↔ <bdi>${esc(x.s.name)}</bdi>: وصل فعلياً وشكله نفس سيلر لم يُستلم من FM`, actions: btn("ربط", `data-act="link" data-a="${esc(x.r.seller)}" data-b="${esc(x.s.name)}"`) });
-        });
+        if (lookalikes.length) {
+          issue("bad", `✗ ${lookalikes.length} unlinked name(s) look like FM sellers:<br>` +
+            lookalikes.map((x) => `• "${esc(x.r.seller)}" ↔ "${esc(x.s.name)}"`).join("<br>"), "links", "Review links");
+        }
         if (extras.length) {
-          warns.push({ cls: "warn", text: `⚠ ${extras.length} اسم وصل فعلياً ومش في FM: ` + extras.map((r) => `<bdi>${esc(r.seller)}</bdi>`).join(" ، "), actions: btn("تحديد Route", 'data-act="extras"') });
+          issue("warn", `⚠ ${extras.length} name(s) not in FM (placed on ${esc(DEFAULT_EXTRA_ROUTE)}): ${extras.map((r) => esc(r.seller)).join(", ")}`, "links", "Assign routes");
         }
-        multiRouteWarnings.forEach((w) => warns.push({ cls: "warn", text: "⚠ " + esc(w), actions: "" }));
-
-        let html = `<div class="chip-row">${chips.join("")}</div>`;
-        if (warns.length) {
-          html += '<div class="warn-panel">' + warns.map((w) => `<div class="warn-row ${w.cls}"><span class="warn-text">${w.text}</span><span class="warn-actions">${w.actions}</span></div>`).join("") + "</div>";
-        }
-        box.innerHTML = html;
+        multiRouteWarnings.forEach((w) => issue("warn", "⚠ " + esc(w), "dash", "View tables"));
+        const returns = actualExceptions.filter((e) => e.status === "مرتجع").length;
+        if (returns) issue("warn", `ℹ ${returns} return line(s) excluded`, "actual", "View exceptions");
+        box.innerHTML = (chips.length ? `<div class="chk-chips">${chips.join("")}</div>` : "") +
+          (issues.length ? `<div class="chk-issues">${issues.join("")}</div>` : "");
       }
 
       if ($("checkBox")) {
         $("checkBox").addEventListener("click", (e) => {
-          const b = e.target.closest("button[data-act]");
+          const b = e.target.closest("button[data-chk]");
           if (!b) return;
-          if (b.dataset.act === "tab2") openTab("tab2");
-          else if (b.dataset.act === "extras") $("manualLinkBox")?.scrollIntoView({ behavior: "smooth", block: "center" });
-          else if (b.dataset.act === "link") {
-            const bk = baseKey(b.dataset.a), ak = baseKey(b.dataset.b);
-            if (bk && ak && bk !== ak) {
-              aiAliases[bk] = ak;
-              persistAliases();
-              reconcile({ parse: false, openTab: false });
-              showNote(`تم ربط "${b.dataset.a}" بالسيلر "${b.dataset.b}".`);
-            }
-          }
+          const smooth = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+          const go = (el) => el?.closest(".card")?.scrollIntoView({ behavior: smooth, block: "start" });
+          if (b.dataset.chk === "links") go($("manualLinkBox"));
+          else if (b.dataset.chk === "dash") go($("dash1Body"));
+          else if (b.dataset.chk === "actual") openTab("tab2");
         });
       }
 
@@ -2083,7 +2199,7 @@
         const todo = pendingArabicNames();
         if (!todo.length) return;
         if (!getApiKey()) {
-          showNote(`فيه ${todo.length} اسم عربي ومحتاج مفتاح Gemini علشان يتحول لإنجليزي.`);
+          showNote(`${todo.length} Arabic name(s) need a Gemini API key to be converted to English.`);
           return;
         }
         translating = true;
@@ -2111,7 +2227,7 @@
           persistEn();
           refreshAll();
         } catch (e) {
-          showError("فشل تحويل الأسماء للإنجليزي: " + (e?.message || e));
+          showError("Failed to convert names to English: " + (e?.message || e));
         } finally {
           translating = false;
         }
@@ -2130,7 +2246,7 @@
         let u = findUnmatchedNames();
         if (!u.fm.length || !u.act.length) return;
         if (!getApiKey()) {
-          showNote("فيه أسماء مش مربوطة. ثبّت مفتاح Gemini للربط التلقائي، أو اربطها يدوي من الجزء اللي تحت.");
+          showNote("Some names are unlinked. Pin a Gemini API key for auto-linking, or link them manually below.");
           return;
         }
         smartBusy = true;
@@ -2140,12 +2256,12 @@
           reconcile({ parse: false, openTab: false });
           const left = findUnmatchedNames();
           showNote(
-            `الـ AI ربط ${n} اسم.` +
-            (left.act.length ? `\nلسه مش مربوط (${left.act.length}): ${left.act.map(en).join(" ، ")}\nاربطهم يدوي من "ربط الأسماء يدوي" تحت.` : "\nكل الأسماء اتربطت.")
+            `AI linked ${n} name(s).` +
+            (left.act.length ? `\n${left.act.length} still unlinked: ${left.act.map(en).join(", ")}\nLink them manually below.` : "\nAll names linked.")
           );
         } catch (e) {
           reconcile({ parse: false, openTab: false });
-          showError("فشل الربط بالـ AI: " + (e?.message || e) + "\nتقدر تربط الأسماء يدوي من الجزء اللي تحت.");
+          showError("AI linking failed: " + (e?.message || e) + "\nYou can link names manually below.");
         } finally {
           smartBusy = false;
         }
@@ -2156,56 +2272,115 @@
       function renderManualLinks() {
         const box = $("manualLinkBox");
         if (!box) return;
-        manualExtras = dash1Rows.filter((r) => r.kind === "extra");
-        const notCollected = [...new Set(dash2Rows.map((r) => r.seller))];
+        manualExtras = [...new Set(dash1Rows.filter((r) => !r.fmCount).map((r) => r.seller))];
+
+        // allowed routes + FM-extracted routes + overrides, with distinct-seller counts
+        const catalogMap = routeCatalogMap();
+        box._routeCount = Object.fromEntries(catalogMap);
+        box._routeList = routeCatalogList(catalogMap);
+        const savedWasOpen = !!box.querySelector("details.saved-links[open]");
+
         let html = "";
+        const notCollected = [...new Set(dash2Rows.map((r) => r.seller))];
         if (manualExtras.length) {
-          html += `<p class="muted">الأسماء دي وصلت فعلياً ومش في FM (Route بتاعها New Nozha VPU تلقائياً). لو الاسم هو نفسه سيلر من FM اضغط "ربط"، وإلا اختار ليه الـ Route:</p>`;
-          manualExtras.forEach((r, i) => {
-            const sug = suggestionsFor(r.seller, notCollected).map((s) =>
-              `<button type="button" class="btn btn-secondary btn-xs" data-sug="${i}" data-name="${esc(s.name)}">يشبه: <bdi>${esc(s.name)}</bdi> — ربط</button>`).join("");
-            html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;"><bdi>${esc(r.seller)}</bdi></strong>${sug}<span class="muted">Route ←</span>${routeCellHtml(r)}</div>`;
+          manualExtras.forEach((n, i) => {
+            const cur = routeOverrides[normalizeSeller(n)] || "";
+            const sug = suggestionsFor(n, notCollected).map((s) =>
+              `<button type="button" class="btn btn-secondary" data-sug="${i}" data-name="${esc(s.name)}" style="min-height:30px;padding:3px 10px;font-size:11px;">Link to ${esc(s.name)}</button>`).join("");
+            html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;">${esc(n)}</strong>${sug}<span class="muted">Route</span>` +
+              `<div class="combo"><input type="text" data-i="${i}" name="rt-${i}-${Math.random().toString(36).slice(2, 8)}" value="${esc(cur)}" placeholder="Select route..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" role="combobox" aria-autocomplete="list" data-lpignore="true" data-1p-ignore="true" data-form-type="other" /><div class="combo-list"></div></div>` +
+              (cur ? `<a href="#" data-clr="${i}" style="color:#991b1b;text-decoration:none;font-weight:700;" title="Reset to Extra">×</a>` : "") +
+              "</div>";
           });
         } else {
-          html += '<p class="muted">لا توجد أسماء Extra.</p>';
+          html += '<p class="muted">No extra names.</p>';
         }
         const learned = Object.entries(aiAliases);
         if (learned.length) {
-          html += `<details class="alias-details"><summary>روابط الأسماء المحفوظة (${learned.length})</summary><div class="row">` +
-            learned.map(([k, v], i) => `<span class="badge">${esc(en(k))} ← ${esc(en(v))} <a href="#" data-del="${i}" style="color:var(--danger);text-decoration:none;">×</a></span>`).join("") + "</div></details>";
+          html += `<details class="saved-links"${savedWasOpen ? " open" : ""}><summary>Saved Links (${learned.length})</summary><div class="row" style="margin-top:8px;">` +
+            learned.map(([k, v], i) => `<span class="badge">${esc(en(k))} ← ${esc(en(v))} <a href="#" data-del="${i}" style="color:#991b1b;text-decoration:none;">×</a></span>`).join("") + "</div></details>";
         }
         box.innerHTML = html;
       }
 
       if ($("manualLinkBox")) {
-        const panel = $("manualLinkBox");
-        panel.addEventListener("click", (e) => {
+        const comboBox = $("manualLinkBox");
+        const refresh = () => reconcile({ parse: false, openTab: false });
+        const filterRoutes = (q) => {
+          const all = comboBox._routeList || [];
+          const t = q.trim().toLowerCase();
+          if (!t) return all;
+          const ct = cleanName(q);
+          return all.filter((o) => o.toLowerCase().includes(t) || (ct && cleanName(o).includes(ct)));
+        };
+        const closeCombos = () => comboBox.querySelectorAll(".combo-list").forEach((l) => (l.style.display = "none"));
+        const showCombo = (inp, showAll) => {
+          const list = inp.parentElement.querySelector(".combo-list");
+          const found = filterRoutes(showAll ? "" : inp.value);
+          closeCombos();
+          let html = found.map((o) =>
+            `<div class="combo-item" data-name="${esc(o)}"><span>${esc(o)}</span><small>${(comboBox._routeCount || {})[o] || 0} sellers</small></div>`).join("");
+          const typed = inp.value.trim();
+          if (!showAll && typed && !ROUTE_EXCLUDED_RE.test(typed) && !found.some((o) => o.toLowerCase() === typed.toLowerCase())) {
+            html += `<div class="combo-item" data-name="${esc(typed)}"><span>+ Use "${esc(typed)}" as new route</span></div>`;
+          }
+          list.innerHTML = html || '<div class="combo-empty">No results</div>';
+          list.style.display = "block";
+        };
+        const applyRoute = (inp, routeIn) => {
+          const route = normalizeRoute(routeIn);
+          if (!route || ROUTE_EXCLUDED_RE.test(route)) return;
+          const name = manualExtras[Number(inp.dataset.i)];
+          const key = normalizeSeller(name);
+          if (!key) return;
+          routeOverrides[key] = route;
+          persistRoutes();
+          refresh();
+          showNote(`Route "${route}" set for "${name}".`);
+        };
+        comboBox.addEventListener("focusin", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) { inp.select?.(); showCombo(inp, true); } });
+        comboBox.addEventListener("input", (e) => { const inp = e.target.closest("input[data-i]"); if (inp) showCombo(inp, false); });
+        comboBox.addEventListener("keydown", (e) => {
+          const inp = e.target.closest("input[data-i]");
+          if (!inp) return;
+          if (e.key === "Escape") closeCombos();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const first = inp.parentElement.querySelector(".combo-item");
+            if (first) applyRoute(inp, first.dataset.name);
+          }
+        });
+        comboBox.addEventListener("mousedown", (e) => {
+          const item = e.target.closest(".combo-item");
+          if (!item) return;
+          e.preventDefault();
+          applyRoute(item.closest(".combo").querySelector("input[data-i]"), item.dataset.name);
+        });
+        document.addEventListener("mousedown", (e) => { if (!e.target.closest(".combo")) closeCombos(); });
+        comboBox.addEventListener("click", (e) => {
           const sug = e.target.closest("button[data-sug]");
           if (sug) {
             e.preventDefault();
-            const row = manualExtras[Number(sug.dataset.sug)];
-            const bk = baseKey(row?.seller), ak = baseKey(sug.dataset.name);
+            const extraName = manualExtras[Number(sug.dataset.sug)];
+            const bk = baseKey(extraName), ak = baseKey(sug.dataset.name);
             if (bk && ak && bk !== ak) {
               aiAliases[bk] = ak;
               persistAliases();
-              reconcile({ parse: false, openTab: false });
-              showNote(`تم ربط "${row.seller}" بالسيلر "${sug.dataset.name}".`);
+              refresh();
+              showNote(`Linked "${extraName}" to seller "${sug.dataset.name}".`);
             }
             return;
           }
-          const reset = e.target.closest("button[data-reset]");
-          if (reset) { const row = findRow(reset.dataset.reset); if (row) setRowRoute(row, ""); return; }
-          const rb = e.target.closest("button.route-btn");
-          if (rb) {
-            const row = findRow(rb.dataset.rk);
-            if (row) openRoutePopup(rb, row.route, (name) => { setRowRoute(row, name); showNote(`تم تعيين الـ Route "${name}" للاسم "${row.seller}".`); });
-            return;
-          }
+          const clr = e.target.closest("a[data-clr]");
           const del = e.target.closest("a[data-del]");
-          if (del) {
-            e.preventDefault();
+          if (!clr && !del) return;
+          e.preventDefault();
+          if (clr) {
+            const key = normalizeSeller(manualExtras[Number(clr.dataset.clr)]);
+            if (key) { delete routeOverrides[key]; persistRoutes(); refresh(); }
+          } else {
             const key = Object.keys(aiAliases)[Number(del.dataset.del)];
-            if (key) { delete aiAliases[key]; persistAliases(); reconcile({ parse: false, openTab: false }); }
+            if (key) { delete aiAliases[key]; persistAliases(); refresh(); }
           }
         });
       }
@@ -2278,43 +2453,26 @@
         el.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       }
 
-      // Copies a table as HTML cells (+ plain TSV fallback) so Sheets / Excel paste every row into real cells
-      async function copyMatrix(matrix) {
-        const tsv = matrixToTsv(matrix);
-        const html = "<table>" + matrix.map((row) => "<tr>" + row.map((c) => `<td>${esc(c)}</td>`).join("") + "</tr>").join("") + "</table>";
-        if (navigator.clipboard?.write && window.ClipboardItem && window.isSecureContext && document.hasFocus()) {
-          try {
-            await navigator.clipboard.write([new ClipboardItem({
-              "text/html": new Blob([html], { type: "text/html" }),
-              "text/plain": new Blob([tsv], { type: "text/plain" })
-            })]);
-            return true;
-          } catch {}
-        }
-        return copyTextRobust(tsv);
-      }
-
-      function bindCopy(btnId, getMatrix, viewId, label) {
+      function bindCopy(btnId, getText, getCount, viewId, label) {
         const btn = $(btnId);
         if (!btn) return;
         btn.onclick = async () => {
-          const matrix = getMatrix(); // built from the full arrays, never from the visible table
-          const count = matrix.length - 1;
-          if (count < 1) return showError("مفيش بيانات للنسخ. اضغط مطابقة الأول.");
-          if ($(viewId)) $(viewId).textContent = matrixToTsv(matrix);
-          if (await copyMatrix(matrix)) {
-            showNote(`تم نسخ ${label} كاملًا: ${count} صف.`);
+          const text = getText(); // built from the full array, not from the visible table
+          const count = getCount();
+          if (!count) return showError("No data to copy. Run Reconcile first.");
+          if ($(viewId)) $(viewId).textContent = text;
+          if (await copyTextRobust(text)) {
+            showNote(`Copied ${label}: ${count} rows.`);
           } else {
             selectViewText(viewId);
-            showNote(`المتصفح منع النسخ التلقائي. النص كامل (${count} صف) ظاهر ومحدّد، اضغط Ctrl + C.`);
+            showNote(`Browser blocked auto-copy. Full text (${count} rows) is selected; press Ctrl + C.`);
           }
         };
       }
 
-      bindCopy("copyDash1Btn", () => dashMatrix(dash1Rows), "dash1TextView", "جدول 1");
-      bindCopy("copyDash2Btn", () => dashMatrix(dash2Rows), "dash2TextView", "جدول 2");
-      bindCopy("copyAllBtn", allMatrix, "allTextView", "الجدولين (1+2)");
-      bindCopy("fmCopyBtn", fmMatrix, "fmTextView", "جدول FM");
+      bindCopy("copyDash1Btn", dash1ToTsv, () => dash1Rows.length, "dash1TextView", "Table 1");
+      bindCopy("copyDash2Btn", dash2ToTsv, () => dash2Rows.length, "dash2TextView", "Table 2");
+      bindCopy("fmCopyBtn", fmToTsv, () => fmRows.length, "fmTextView", "FM table");
 
       if ($("toggleDash1TextBtn")) {
         $("toggleDash1TextBtn").onclick = () => {
@@ -2329,15 +2487,290 @@
         };
       }
 
-      const dl = (name, matrix) => {
-        const csv = matrix.map((row) => row.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+      const dl = (name, txt) => {
+        const csv = String(txt || "").split("\n").map((line) =>
+          line.split("\t").map((c) => `"${c.replace(/"/g, '""')}"`).join(",")
+        ).join("\r\n");
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
         a.download = name;
         a.click();
       };
-      if ($("downloadCsv1Btn")) $("downloadCsv1Btn").onclick = () => dl("dash1.csv", dashMatrix(dash1Rows));
-      if ($("downloadCsv2Btn")) $("downloadCsv2Btn").onclick = () => dl("dash2.csv", dashMatrix(dash2Rows));
+      if ($("downloadCsv1Btn")) $("downloadCsv1Btn").onclick = () => dl("dash1.csv", dash1ToTsv());
+      if ($("downloadCsv2Btn")) $("downloadCsv2Btn").onclick = () => dl("dash2.csv", dash2ToTsv());
+
+      // ===== Excel (.xlsx) export (ExcelJS) =====
+      const XL = {
+        emerald: "FF0F5132", emeraldMid: "FF146C43", gold: "FFC9A227", goldSoft: "FFFBF3D5", mint: "FFE9F2EC", card: "FFF4F8F5",
+        greenTint: "FFDFF1E5", greenText: "FF146C43", redTint: "FFFBE3E4", redText: "FFA02334", line: "FFD9E4DC",
+        ink: "FF1F2D26", muted: "FF5E6E65", white: "FFFFFFFF"
+      };
+      const loadScriptOnce = (src) => new Promise((resolve, reject) => {
+        const el = document.createElement("script");
+        el.src = src; el.onload = resolve; el.onerror = () => reject(new Error("Failed to load " + src));
+        document.head.appendChild(el);
+      });
+      // Primary CDN is the <script> tag in <head>; if it was blocked, try jsDelivr before giving up.
+      async function ensureExcelJS() {
+        if (window.ExcelJS) return true;
+        for (const src of ["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js", "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"]) {
+          try { await loadScriptOnce(src); if (window.ExcelJS) return true; } catch (_) { /* try next CDN */ }
+        }
+        return false;
+      }
+
+      function buildDashSheet(wb, sheetName, bannerText, rows, kind, summary) {
+        const COLS = 9, HEADER_ROW = 5, FIRST = HEADER_ROW + 1;
+        const heads = TSV_HEAD.split("\t");
+        const n = rows.length;
+        const lastData = FIRST + Math.max(n, 1) - 1; // an empty table keeps one placeholder row
+        const totalRow = lastData + 1;
+        const isNC = kind === "not_collected";
+        const fill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+        const side = (style, argb) => ({ style, color: { argb } });
+        const bd = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)); // drops undefined sides
+        const ws = wb.addWorksheet(sheetName, {
+          views: [{ state: "frozen", ySplit: HEADER_ROW, showGridLines: false }],
+          properties: { tabColor: { argb: isNC ? XL.redText : XL.emerald } },
+          pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } }
+        });
+        const paint = (row, c1, c2, fn) => { for (let c = c1; c <= c2; c++) fn(ws.getCell(row, c), c); };
+        const merge = (row, c1, c2) => { if (c2 > c1) ws.mergeCells(row, c1, row, c2); return ws.getCell(row, c1); };
+        const sum = (key) => rows.reduce((t, r) => t + Number(r[key] || 0), 0);
+        const sumFm = sum("fmCount"), sumAct = sum("actual"), sumVar = sum("variance");
+        const varFmt = "+0;-0;0";
+        const dateVal = reportDateValue();
+
+        // Row 1: slim emerald banner
+        ws.getRow(1).height = 24;
+        const t = merge(1, 1, COLS);
+        t.value = `${bannerText}  |  ${dateVal}`;
+        t.font = { name: "Calibri", size: 13, bold: true, color: { argb: XL.white } };
+        t.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+        paint(1, 1, COLS, (c) => { c.fill = fill(XL.emerald); c.border = { bottom: side("medium", XL.gold) }; });
+
+        // Rows 2-3: 4-metric summary block (same metrics as the on-screen strip)
+        const groups = [[1, 2], [3, 4], [5, 6], [7, 9]];
+        ws.getRow(2).height = 14; ws.getRow(3).height = 20;
+        summary.metrics.forEach((m, i) => {
+          const [c1, c2] = groups[i];
+          const lab = merge(2, c1, c2), val = merge(3, c1, c2);
+          lab.value = m.label.toUpperCase();
+          lab.font = { name: "Calibri", size: 8, bold: true, color: { argb: XL.gold } };
+          lab.alignment = { vertical: "middle", horizontal: "center" };
+          val.value = m.sub ? `${m.value}  ·  ${m.sub}` : m.value;
+          val.font = { name: "Calibri", size: 11, bold: true, color: { argb: XL.white } };
+          val.alignment = { vertical: "middle", horizontal: "center", shrinkToFit: true };
+          paint(2, c1, c2, (c, ci) => { c.fill = fill(XL.emerald); c.border = bd({ top: side("thin", XL.gold), left: ci === c1 && side("thin", XL.gold), right: ci === c2 && side("thin", XL.gold) }); });
+          paint(3, c1, c2, (c, ci) => { c.fill = fill(XL.emerald); c.border = bd({ bottom: side("thin", XL.gold), left: ci === c1 && side("thin", XL.gold), right: ci === c2 && side("thin", XL.gold) }); });
+        });
+        ws.getRow(4).height = 4;
+
+        // Row 5: table header
+        ws.getRow(HEADER_ROW).height = 28;
+        heads.forEach((h, i) => {
+          const c = ws.getCell(HEADER_ROW, i + 1);
+          c.value = h;
+          c.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.emerald } };
+          c.fill = fill(XL.mint);
+          c.alignment = { vertical: "middle", horizontal: [1, 3, 4, 7, 8].includes(i + 1) ? "center" : "left", wrapText: true };
+          c.border = { top: side("thin", XL.line), bottom: side("medium", XL.gold) };
+        });
+
+        // Data rows
+        if (!n) {
+          const c = merge(FIRST, 1, COLS);
+          c.value = "No rows";
+          c.font = { name: "Calibri", size: 10, italic: true, color: { argb: XL.muted } };
+          c.alignment = { vertical: "middle", horizontal: "center" };
+          ws.getRow(FIRST).height = 20;
+        }
+        rows.forEach((r, i) => {
+          const row = ws.getRow(FIRST + i);
+          row.height = 18;
+          const status = r.status || (Number(r.actual) > 0 ? "Collected" : "Not Collected");
+          const vr = Number(r.variance || 0);
+          const vals = [r.date, r.seller, Number(r.fmCount || 0), status, reasonNorm(r.reason), r.route ?? "", Number(r.actual || 0), vr, reasonNorm(r.notCollectedReason)];
+          vals.forEach((v, ci) => {
+            const c = row.getCell(ci + 1);
+            c.value = v;
+            c.font = { name: "Calibri", size: 10, color: { argb: XL.ink } };
+            c.alignment = { vertical: "middle", horizontal: [1, 3, 4, 7, 8].includes(ci + 1) ? "center" : "left" };
+            c.border = { bottom: side("thin", XL.line) };
+          });
+          row.getCell(3).numFmt = "0"; row.getCell(7).numFmt = "0"; row.getCell(8).numFmt = varFmt;
+          const ok = status === "Collected";
+          const st = row.getCell(4);
+          st.fill = fill(ok ? XL.greenTint : XL.redTint);
+          st.font = { name: "Calibri", size: 10, bold: true, color: { argb: ok ? XL.greenText : XL.redText } };
+          const vc = row.getCell(8);
+          if (vr > 0 && !isNC) { vc.fill = fill(XL.greenTint); vc.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.greenText } }; }
+          else if (vr < 0 || (isNC && vr !== 0)) { vc.fill = fill(XL.redTint); vc.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.redText } }; }
+        });
+
+        // Total row: SUM formulas with a double bottom border
+        ws.getRow(totalRow).height = 20;
+        const lab = merge(totalRow, 1, 2);
+        lab.value = "TOTAL";
+        for (let c = 1; c <= COLS; c++) {
+          const cell = ws.getCell(totalRow, c);
+          cell.fill = fill(XL.goldSoft);
+          cell.font = { name: "Calibri", size: 10.5, bold: true, color: { argb: XL.emerald } };
+          cell.border = { top: side("thin", XL.emerald), bottom: side("double", XL.emerald) };
+          cell.alignment = { vertical: "middle", horizontal: c === 1 ? "left" : "center", indent: c === 1 ? 1 : 0 };
+        }
+        [[3, "C", sumFm, "0"], [7, "G", sumAct, "0"], [8, "H", sumVar, varFmt]].forEach(([ci, L, res, fmt]) => {
+          const cell = ws.getCell(totalRow, ci);
+          cell.value = { formula: `SUM(${L}${FIRST}:${L}${lastData})`, result: res };
+          cell.numFmt = fmt;
+        });
+
+        // Auto filter on header + data (not the total row)
+        if (n) ws.autoFilter = { from: { row: HEADER_ROW, column: 1 }, to: { row: lastData, column: COLS } };
+
+        // Tight auto column widths: longest data value or longest header word, plus 2 characters of padding
+        const minW = [10, 18, 9, 13, 16, 14, 10, 9, 18];
+        for (let ci = 0; ci < COLS; ci++) {
+          let w = Math.max(...String(heads[ci]).split(/\s+/).map((x) => x.length));
+          rows.forEach((r) => {
+            const v = [r.date, r.seller, r.fmCount, r.status, reasonNorm(r.reason), r.route, r.actual, r.variance, reasonNorm(r.notCollectedReason)][ci];
+            w = Math.max(w, String(v ?? "").length);
+          });
+          ws.getColumn(ci + 1).width = Math.min(Math.max(w + 2, minW[ci]), 40);
+        }
+        return ws;
+      }
+
+      const downloadBlob = (blob, name) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      };
+      const hasDashData = () => dash1Rows.length || dash2Rows.length;
+      const exportMsg = (msg, bad) => {
+        const el = $("exportStatus");
+        if (el) {
+          el.className = `pill ${bad ? "error" : "done"}`;
+          el.textContent = msg;
+          el.style.display = "inline-flex";
+          el.style.whiteSpace = "normal";
+          el.style.height = "auto";
+          el.style.padding = "4px 10px";
+        }
+        (bad ? showError : showNote)(msg);
+      };
+      const expErr = (msg) => exportMsg(msg, true);
+      const expNote = (msg) => exportMsg(msg, false);
+
+      if ($("downloadXlsxBtn")) {
+        $("downloadXlsxBtn").onclick = async () => {
+          const btn = $("downloadXlsxBtn");
+          if (!hasDashData()) return expErr("No data to export. Run Reconcile first.");
+          const label = btn.textContent;
+          btn.disabled = true; btn.textContent = "Building...";
+          try {
+            if (!(await ensureExcelJS())) return expErr("ExcelJS could not be loaded (offline or CDN blocked). Use Download CSV instead.");
+            const wb = new window.ExcelJS.Workbook();
+            wb.creator = "Shipment Reconciler";
+            wb.created = new Date();
+            const S = computeSummary();
+            buildDashSheet(wb, "Collected", "Shipment Collection Report · Collected", dash1Rows, "collected", S);
+            buildDashSheet(wb, "Not Collected", "Shipment Collection Report · Not Collected", dash2Rows, "not_collected", S);
+            const buf = await wb.xlsx.writeBuffer();
+            downloadBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Shipment_Report_${reportDateValue()}.xlsx`);
+            expNote(`Excel exported: ${dash1Rows.length} collected, ${dash2Rows.length} not collected.`);
+          } catch (e) {
+            expErr("Excel export failed: " + (e?.message || e));
+          } finally {
+            btn.disabled = false; btn.textContent = label;
+          }
+        };
+      }
+
+      // ===== Copy Email Summary (HTML + plain text) =====
+      async function copyRich(html, text) {
+        try {
+          if (navigator.clipboard && window.ClipboardItem) {
+            await navigator.clipboard.write([new ClipboardItem({
+              "text/html": new Blob([html], { type: "text/html" }),
+              "text/plain": new Blob([text], { type: "text/plain" })
+            })]);
+            return true;
+          }
+        } catch (_) { /* fall through to the selection-based copy */ }
+        let box = null;
+        try {
+          box = document.createElement("div");
+          box.contentEditable = "true";
+          box.style.cssText = "position:fixed;left:-10000px;top:0;";
+          box.innerHTML = html;
+          document.body.appendChild(box);
+          const range = document.createRange();
+          range.selectNodeContents(box);
+          const sel = window.getSelection();
+          sel.removeAllRanges(); sel.addRange(range);
+          const ok = document.execCommand("copy");
+          sel.removeAllRanges();
+          return ok;
+        } catch (_) {
+          return false;
+        } finally {
+          if (box) box.remove();
+        }
+      }
+      if ($("copyEmailBtn")) {
+        $("copyEmailBtn").onclick = async () => {
+          if (!hasDashData()) return expErr("No data to copy. Run Reconcile first.");
+          const ok = await copyRich(emailHtml(true), emailText());
+          if (ok) expNote("Email summary copied.");
+          else expErr("Copy was blocked by the browser. Use Download Snapshot PNG instead.");
+        };
+      }
+
+      // ===== Download Snapshot PNG (html2canvas, scale 2; lazy-loaded from cdnjs, then jsDelivr) =====
+      async function ensureHtml2Canvas() {
+        if (window.html2canvas) return true;
+        for (const src of ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"]) {
+          try { await loadScriptOnce(src); if (window.html2canvas) return true; } catch (_) { /* try next CDN */ }
+        }
+        return false;
+      }
+      if ($("downloadPngBtn")) {
+        $("downloadPngBtn").onclick = async () => {
+          const btn = $("downloadPngBtn");
+          if (!hasDashData()) return expErr("No data to capture. Run Reconcile first.");
+          const label = btn.textContent;
+          btn.disabled = true; btn.textContent = "Rendering...";
+          let host = null;
+          try {
+            if (!(await ensureHtml2Canvas())) return expErr("html2canvas could not be loaded (offline or CDN blocked). Use Copy Email Summary instead.");
+            host = document.createElement("div");
+            host.id = "snapshotHost";
+            host.style.cssText = "position:fixed;left:-10000px;top:0;width:700px;background:#ffffff;";
+            host.innerHTML = emailHtml(true);
+            document.body.appendChild(host);
+            const canvas = await window.html2canvas(host, {
+              scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, width: 700, windowWidth: 700,
+              onclone: (doc) => { const el = doc.getElementById("snapshotHost"); if (el) { el.style.position = "absolute"; el.style.left = "0"; el.style.top = "0"; } }
+            });
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+            if (!blob) throw new Error("Could not create the image.");
+            downloadBlob(blob, `Shipment_Snapshot_${reportDateValue()}.png`);
+            expNote("Snapshot PNG downloaded.");
+          } catch (e) {
+            expErr("Snapshot failed: " + (e?.message || e));
+          } finally {
+            if (host) host.remove();
+            btn.disabled = false; btn.textContent = label;
+          }
+        };
+      }
+
+      document.querySelectorAll("[data-proxy]").forEach((b) => { b.onclick = () => $(b.dataset.proxy)?.click(); });
+      if ($("reportDate")) $("reportDate").addEventListener("change", renderSummaryStrip);
+      renderSummaryStrip();
 
       let liveActualTimer = null;
 
@@ -2378,9 +2811,9 @@
       const label = document.getElementById("themeLabel");
       const syncTheme = () => {
         const dark = document.documentElement.dataset.theme === "dark";
-        label.textContent = dark ? "الوضع الفاتح" : "الوضع الداكن";
+        label.textContent = dark ? "Light mode" : "Dark mode";
         button.setAttribute("aria-pressed", String(dark));
-        button.setAttribute("aria-label", dark ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن");
+        button.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
       };
       button.addEventListener("click", () => {
         const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
