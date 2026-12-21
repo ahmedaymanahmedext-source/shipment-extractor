@@ -393,6 +393,18 @@
     <div id="tab3" class="tab-panel">
       <div class="card">
         <div class="card-head">
+          <h2>Export</h2>
+          <span id="exportStatus" class="pill waiting" style="display:none;"></span>
+        </div>
+        <div class="row" style="margin-top:0;">
+          <button type="button" class="btn btn-primary" id="downloadXlsxBtn">Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" id="copyEmailBtn">Copy Email Summary</button>
+          <button type="button" class="btn btn-secondary" id="downloadPngBtn">Download Snapshot PNG</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <h2>Number Checks</h2>
         </div>
         <div id="checkBox"></div>
@@ -414,10 +426,8 @@
           <button type="button" class="btn btn-primary" id="reconcileBtn">Reconcile (AI)</button>
           <button type="button" class="btn btn-secondary" id="copyDash1Btn">Copy Table 1</button>
           <button type="button" class="btn btn-secondary" id="downloadCsv1Btn">Download CSV 1</button>
-          <button type="button" class="btn btn-secondary" id="downloadXlsxBtn">Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" data-proxy="downloadXlsxBtn">Download Excel (.xlsx)</button>
           <button type="button" class="btn btn-secondary" id="toggleDash1TextBtn">Show TSV 1</button>
-          <button type="button" class="btn btn-secondary" id="copyEmailBtn">Copy Email Summary</button>
-          <button type="button" class="btn btn-secondary" id="downloadPngBtn">Download Snapshot PNG</button>
         </div>
         <div class="pivot-shell">
           <table>
@@ -2406,15 +2416,29 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       };
       const hasDashData = () => dash1Rows.length || dash2Rows.length;
+      const exportMsg = (msg, bad) => {
+        const el = $("exportStatus");
+        if (el) {
+          el.className = `pill ${bad ? "error" : "done"}`;
+          el.textContent = msg;
+          el.style.display = "inline-flex";
+          el.style.whiteSpace = "normal";
+          el.style.height = "auto";
+          el.style.padding = "4px 10px";
+        }
+        (bad ? showError : showNote)(msg);
+      };
+      const expErr = (msg) => exportMsg(msg, true);
+      const expNote = (msg) => exportMsg(msg, false);
 
       if ($("downloadXlsxBtn")) {
         $("downloadXlsxBtn").onclick = async () => {
           const btn = $("downloadXlsxBtn");
-          if (!hasDashData()) return showError("No data to export. Run Reconcile first.");
+          if (!hasDashData()) return expErr("No data to export. Run Reconcile first.");
           const label = btn.textContent;
           btn.disabled = true; btn.textContent = "Building...";
           try {
-            if (!(await ensureExcelJS())) return showError("ExcelJS could not be loaded (offline or CDN blocked). Use Download CSV instead.");
+            if (!(await ensureExcelJS())) return expErr("ExcelJS could not be loaded (offline or CDN blocked). Use Download CSV instead.");
             const wb = new window.ExcelJS.Workbook();
             wb.creator = "Shipment Reconciler";
             wb.created = new Date();
@@ -2423,9 +2447,9 @@
             buildDashSheet(wb, "Not Collected", "Shipment Collection Report · Not Collected", dash2Rows, "not_collected", S);
             const buf = await wb.xlsx.writeBuffer();
             downloadBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Shipment_Report_${reportDateValue()}.xlsx`);
-            showNote(`Excel exported: ${dash1Rows.length} collected, ${dash2Rows.length} not collected.`);
+            expNote(`Excel exported: ${dash1Rows.length} collected, ${dash2Rows.length} not collected.`);
           } catch (e) {
-            showError("Excel export failed: " + (e?.message || e));
+            expErr("Excel export failed: " + (e?.message || e));
           } finally {
             btn.disabled = false; btn.textContent = label;
           }
@@ -2465,10 +2489,10 @@
       }
       if ($("copyEmailBtn")) {
         $("copyEmailBtn").onclick = async () => {
-          if (!hasDashData()) return showError("No data to copy. Run Reconcile first.");
+          if (!hasDashData()) return expErr("No data to copy. Run Reconcile first.");
           const ok = await copyRich(emailHtml(false), emailText());
-          if (ok) showNote("Email summary copied.");
-          else showError("Copy was blocked by the browser. Use Download Snapshot PNG instead.");
+          if (ok) expNote("Email summary copied.");
+          else expErr("Copy was blocked by the browser. Use Download Snapshot PNG instead.");
         };
       }
 
@@ -2483,12 +2507,12 @@
       if ($("downloadPngBtn")) {
         $("downloadPngBtn").onclick = async () => {
           const btn = $("downloadPngBtn");
-          if (!hasDashData()) return showError("No data to capture. Run Reconcile first.");
+          if (!hasDashData()) return expErr("No data to capture. Run Reconcile first.");
           const label = btn.textContent;
           btn.disabled = true; btn.textContent = "Rendering...";
           let host = null;
           try {
-            if (!(await ensureHtml2Canvas())) return showError("html2canvas could not be loaded (offline or CDN blocked). Use Copy Email Summary instead.");
+            if (!(await ensureHtml2Canvas())) return expErr("html2canvas could not be loaded (offline or CDN blocked). Use Copy Email Summary instead.");
             host = document.createElement("div");
             host.id = "snapshotHost";
             host.style.cssText = "position:fixed;left:-10000px;top:0;width:720px;background:#ffffff;";
@@ -2501,9 +2525,9 @@
             const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
             if (!blob) throw new Error("Could not create the image.");
             downloadBlob(blob, `Shipment_Snapshot_${reportDateValue()}.png`);
-            showNote("Snapshot PNG downloaded.");
+            expNote("Snapshot PNG downloaded.");
           } catch (e) {
-            showError("Snapshot failed: " + (e?.message || e));
+            expErr("Snapshot failed: " + (e?.message || e));
           } finally {
             if (host) host.remove();
             btn.disabled = false; btn.textContent = label;
@@ -2511,6 +2535,7 @@
         };
       }
 
+      document.querySelectorAll("[data-proxy]").forEach((b) => { b.onclick = () => $(b.dataset.proxy)?.click(); });
       renderSummaryStrip();
 
       let liveActualTimer = null;
