@@ -35,6 +35,7 @@
       --shadow: 0 6px 24px rgb(26 42 66 / 5%);
       --focus: #2468cf; --sidebar-width: 272px;
       --ease: cubic-bezier(.2,.7,.2,1); --t-fast: .14s; --t: .22s; --shadow-hover: 0 10px 30px rgb(26 42 66 / 10%);
+      --em: #0F5132; --em-text: #0F5132; --gold: #C9A227;
     }
     :root[data-theme="dark"] {
       color-scheme: dark;
@@ -50,6 +51,7 @@
       --table-head: #293b54; --table-text: #f0f4fb;
       --shadow: 0 6px 24px rgb(0 0 0 / 16%);
       --focus: #8bb8ff; --shadow-hover: 0 10px 30px rgb(0 0 0 / 28%);
+      --em: #3f9b6e; --em-text: #8fd9b0; --gold: #C9A227;
     }
     *, *::before, *::after { box-sizing: border-box; }
     html { scroll-behavior: smooth; scroll-padding-top: 24px; }
@@ -161,19 +163,25 @@
     .combo-item small, .combo-empty, .muted { color: var(--muted); }
     .combo-empty { padding: 10px 12px; font-size: 12px; }
     .muted { font-size: 12px; }
-    /* ===== Daily summary strip ===== */
-    .summary-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #0F5132; border: 1px solid #C9A227; border-radius: 8px; margin-bottom: 14px; overflow: hidden; animation: rise-in .38s var(--ease) backwards; }
-    .summary-cell { min-width: 0; padding: 6px 10px; border-inline-start: 1px solid rgb(201 162 39 / 45%); }
-    .summary-cell:first-child { border-inline-start: 0; }
-    .summary-label { color: #C9A227; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .summary-value { color: #ffffff; font-size: 12px; font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .summary-value small { margin-inline-start: 6px; color: rgb(255 255 255 / 72%); font-size: 11px; font-weight: 500; }
-    @media (max-width: 760px) {
-      .summary-cell { padding: 5px 6px; }
-      .summary-label { font-size: 8.5px; white-space: normal; letter-spacing: .02em; }
-      .summary-value { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
-      .summary-value small { display: block; margin: 0; font-size: 10px; }
-    }
+    /* ===== Daily summary dashboard (matches the app cards) ===== */
+    .summary-card { padding: 16px 18px; }
+    .summary-card .card-head { margin-bottom: 12px; }
+    .sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px; }
+    .sum-tile { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .sum-tile::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--gold); }
+    .sum-donut { flex-shrink: 0; margin-inline-start: 2px; }
+    .sum-body { min-width: 0; flex: 1; }
+    .sum-label { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); line-height: 1.3; }
+    .sum-value { font-size: 14px; font-weight: 800; color: var(--em-text); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sum-sub { font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .sum-bar { height: 4px; border-radius: 4px; background: var(--border); overflow: hidden; margin-top: 6px; }
+    .sum-bar span { display: block; height: 100%; border-radius: 4px; background: var(--em); transition: width .5s var(--ease); }
+    .hub-chart { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .hub-row { display: grid; grid-template-columns: minmax(90px, 200px) 1fr 48px; gap: 10px; align-items: center; margin-top: 6px; font-size: 12px; }
+    .hub-row .sum-bar { margin-top: 0; height: 6px; }
+    .hub-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .hub-val { text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; }
+    @media (max-width: 760px) { .summary-card { padding: 14px; } .hub-row { grid-template-columns: minmax(70px, 120px) 1fr 40px; } }
     /* ===== Motion system ===== */
     .btn, .tab-btn, .tab-number, .card, .kpi, .dropzone, .thumb, tbody tr {
       transition: transform var(--t) var(--ease), background-color var(--t) var(--ease), color var(--t) var(--ease),
@@ -410,7 +418,7 @@
         <div id="checkBox"></div>
       </div>
 
-      <div id="summaryStrip" class="summary-strip" aria-label="Daily summary"></div>
+      <div id="summaryStrip" class="card summary-card" aria-label="Daily summary"></div>
 
       <div class="card">
         <div class="card-head">
@@ -431,7 +439,7 @@
         </div>
         <div class="pivot-shell">
           <table>
-            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>Actual Nu Shipments</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
+            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>DA Actual Collected</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
             <tbody id="dash1Body"><tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
           </table>
         </div>
@@ -446,11 +454,12 @@
         <div class="row" style="margin-top:0;margin-bottom:10px;">
           <button type="button" class="btn btn-secondary" id="copyDash2Btn">Copy Table 2</button>
           <button type="button" class="btn btn-secondary" id="downloadCsv2Btn">Download CSV 2</button>
+          <button type="button" class="btn btn-secondary" data-proxy="downloadXlsxBtn">Download Excel (.xlsx)</button>
           <button type="button" class="btn btn-secondary" id="toggleDash2TextBtn">Show TSV 2</button>
         </div>
         <div class="pivot-shell">
           <table>
-            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>Actual Nu Shipments</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
+            <thead><tr><th>Date</th><th>Seller Sent By FM</th><th>Count of Shipments</th><th>Status</th><th>Reason</th><th>Route</th><th>DA Actual Collected</th><th>Variance</th><th>Reason of Not Collected</th></tr></thead>
             <tbody id="dash2Body"><tr><td colspan="9" class="muted" style="text-align:center;">Waiting...</td></tr></tbody>
           </table>
         </div>
@@ -1624,7 +1633,7 @@
       }
 
       const cleanTsvValue = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
-      const TSV_HEAD = "Date\tSeller Sent By FM\tCount of Shipments\tStatus\tReason\tRoute\tActual Nu Shipments\tVariance\tReason of Not Collected";
+      const TSV_HEAD = "Date\tSeller Sent By FM\tCount of Shipments\tStatus\tReason\tRoute\tDA Actual Collected\tVariance\tReason of Not Collected";
       const rowToCells = (r) => [
         r.date, r.seller, r.fmCount,
         r.status || (Number(r.actual) > 0 ? "Collected" : "Not Collected"),
@@ -1672,78 +1681,119 @@
           totals: {
             fmSellers, collected: c.length, notCollected: n.length,
             fmShipments: sumOf(c, "fmCount") + sumOf(n, "fmCount"), collectedShipments: sumOf(c, "actual")
-          }
+          },
+          hubs: hubList, zones: zoneList, pct
         };
       }
       function renderSummaryStrip() {
         const el = $("summaryStrip");
         if (!el) return;
-        el.innerHTML = computeSummary().metrics.map((m) =>
-          `<div class="summary-cell"><div class="summary-label">${esc(m.label)}</div><div class="summary-value">${esc(m.value)}${m.sub ? `<small>${esc(m.sub)}</small>` : ""}</div></div>`
-        ).join("");
+        const S = computeSummary();
+        const [mRatio, mTop, mLow, mZone] = S.metrics;
+        const topN = S.hubs[0] ? S.hubs[0][1] : 0;
+        const lowN = S.hubs.length > 1 ? S.hubs[S.hubs.length - 1][1] : 0;
+        const zoneN = S.zones[0] ? S.zones[0][1] : 0;
+        const w = (v, max) => (max > 0 && v > 0 ? Math.max(2, Math.min(100, (v / max) * 100)) : 0).toFixed(1);
+        const R = 16, C = 2 * Math.PI * R, arc = (Math.min(100, Math.max(0, S.pct)) / 100) * C;
+        const donut = `<svg class="sum-donut" viewBox="0 0 40 40" width="44" height="44" aria-hidden="true">` +
+          `<circle cx="20" cy="20" r="${R}" fill="none" stroke-width="5" style="stroke:var(--em)"/>` +
+          `<circle cx="20" cy="20" r="${R}" fill="none" stroke-width="5" style="stroke:var(--gold)" stroke-dasharray="${arc.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 20 20)"/></svg>`;
+        const tile = (m, lead, bar) =>
+          `<div class="sum-tile">${lead || ""}<div class="sum-body"><div class="sum-label">${esc(m.label)}</div>` +
+          `<div class="sum-value" title="${esc(m.value)}">${esc(m.value)}</div><div class="sum-sub">${esc(m.sub || "")}</div>${bar || ""}</div></div>`;
+        const bar = (width) => `<div class="sum-bar"><span style="width:${width}%"></span></div>`;
+        const hubRows = S.hubs.slice(0, 6).map(([h, n]) =>
+          `<div class="hub-row"><span class="hub-name" title="${esc(h)}">${esc(h)}</span>${bar(w(n, topN))}<span class="hub-val">${n}</span></div>`).join("");
+        el.innerHTML =
+          `<div class="card-head"><h2>Daily Summary</h2><span class="badge">${esc(reportDateValue())}</span></div>` +
+          `<div class="sum-tiles">` +
+            tile(mRatio, donut, "") +
+            tile(mTop, "", bar(w(topN, topN))) +
+            tile(mLow, "", bar(w(lowN, topN))) +
+            tile(mZone, "", bar(w(zoneN, S.totals.collected))) +
+          `</div>` +
+          (S.hubs.length > 1 ? `<div class="hub-chart"><p class="section-label" style="margin-bottom:4px;">Collected by Hub</p>${hubRows}</div>` : "");
       }
 
-      // Email / PNG markup: inline styles + tables only (Gmail/Outlook safe), 720px wide, small type, tight padding
+      // Email / PNG markup: inline styles + tables only (Gmail/Outlook safe), 700px wide, fixed layout, tight padding
       const EM = { em: "#0F5132", mid: "#146C43", gold: "#C9A227", soft: "#FBF3D5", mint: "#E9F2EC", line: "#D9E4DC", ink: "#1F2D26", gT: "#DFF1E5", gX: "#146C43", rT: "#FBE3E4", rX: "#A02334" };
+      const EMAIL_W = 700;
       const reportDateValue = () => $("reportDate")?.value || new Date().toISOString().slice(0, 10);
+      const numOf = (v) => Number(v || 0) || 0;
+      const signedOf = (v) => (numOf(v) > 0 ? `+${numOf(v)}` : String(numOf(v)));
+      const sumOfRows = (rows, k) => rows.reduce((a, r) => a + numOf(r[k]), 0);
+
       function emailText() {
         const S = computeSummary(), t = S.totals;
+        const notReason = (r) => r.reason || r.notCollectedReason || "";
         return [
           `Shipment Collection Summary - ${reportDateValue()}`,
           ...S.metrics.map((m) => `${m.label}: ${m.sub ? `${m.value} (${m.sub})` : m.value}`),
-          `Totals: FM sellers ${t.fmSellers} | Collected ${t.collected} | Not collected ${t.notCollected} | FM shipments ${t.fmShipments} | Collected shipments ${t.collectedShipments}`
+          `Totals: FM sellers ${t.fmSellers} | Collected ${t.collected} | Not collected ${t.notCollected} | FM shipments ${t.fmShipments} | Collected shipments ${t.collectedShipments}`,
+          "",
+          `COLLECTED (${dash1Rows.length})`,
+          ["Seller", "Route", "FM", "DA Actual Collected", "Var", "Status"].join(" | "),
+          ...dash1Rows.map((r) => [r.seller, r.route, numOf(r.fmCount), numOf(r.actual), signedOf(r.variance), r.status || "Collected"].join(" | ")),
+          ["TOTAL", "", sumOfRows(dash1Rows, "fmCount"), sumOfRows(dash1Rows, "actual"), signedOf(sumOfRows(dash1Rows, "variance")), ""].join(" | "),
+          "",
+          `NOT COLLECTED (${dash2Rows.length})`,
+          ["Seller", "Route", "FM", "Var", "Reason"].join(" | "),
+          ...dash2Rows.map((r) => [r.seller, r.route, numOf(r.fmCount), signedOf(r.variance), notReason(r)].join(" | ")),
+          ["TOTAL", "", sumOfRows(dash2Rows, "fmCount"), signedOf(sumOfRows(dash2Rows, "variance")), ""].join(" | ")
         ].join("\n");
       }
-      function emailHtml(withTables) {
-        const S = computeSummary(), t = S.totals;
+
+      function emailHtml(withTables = true) {
+        const S = computeSummary(), t = S.totals, W = EMAIL_W;
         const F = "font-family:Arial,Helvetica,sans-serif;";
         const td = (style, inner, attrs) => `<td ${attrs || ""} style="${F}${style}">${inner}</td>`;
-        const tableOpen = `<table role="presentation" cellpadding="0" cellspacing="0" style="width:720px;max-width:100%;border-collapse:collapse;table-layout:fixed;`;
-        const cg4 = '<colgroup><col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%"></colgroup>';
-        const head = `<tr>${td(`background:${EM.em};color:#ffffff;font-size:13px;font-weight:700;padding:6px 10px;`, "Shipment Collection Summary", 'colspan="2"')}${td(`background:${EM.em};color:${EM.gold};font-size:11px;font-weight:700;padding:6px 10px;text-align:right;`, esc(reportDateValue()), 'colspan="2"')}</tr>`;
-        const strip = "<tr>" + S.metrics.map((m) => td(`background:${EM.em};border:1px solid ${EM.gold};padding:4px 8px;vertical-align:top;`,
-          `<div style="font-size:9.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:${EM.gold};">${esc(m.label)}</div>` +
-          `<div style="font-size:11.5px;font-weight:700;color:#ffffff;">${esc(m.value)}${m.sub ? ` <span style="font-weight:400;color:#d8e8de;font-size:10.5px;">${esc(m.sub)}</span>` : ""}</div>`)).join("") + "</tr>";
-        const totals = `<tr>${td(`background:#F4F8F5;border:1px solid ${EM.line};padding:4px 8px;font-size:10.5px;color:${EM.ink};`,
-          `FM sellers <b>${t.fmSellers}</b> &nbsp;|&nbsp; Collected <b>${t.collected}</b> &nbsp;|&nbsp; Not collected <b>${t.notCollected}</b> &nbsp;|&nbsp; FM shipments <b>${t.fmShipments}</b> &nbsp;|&nbsp; Collected shipments <b>${t.collectedShipments}</b>`, 'colspan="4"')}</tr>`;
-        const summary = `${tableOpen}">${cg4}${head}${strip}${totals}</table>`;
-        if (!withTables) return `<div style="width:720px;max-width:100%;${F}">${summary}</div>`;
+        const open = (extra) => `<table role="presentation" width="${W}" cellpadding="0" cellspacing="0" border="0" style="width:${W}px;max-width:100%;border-collapse:collapse;table-layout:fixed;${extra || ""}">`;
 
-        const num = (v) => Number(v || 0) || 0;
-        const signed = (v) => (num(v) > 0 ? `+${num(v)}` : String(num(v)));
-        const sumCol = (k) => (rows) => String(rows.reduce((a, r) => a + num(r[k]), 0));
-        const sumVar = (rows) => signed(rows.reduce((a, r) => a + num(r.variance), 0));
+        const head = `${open()}<tr>` +
+          td(`background:${EM.em};color:#ffffff;font-size:13px;font-weight:700;padding:6px 10px;border-bottom:2px solid ${EM.gold};`, "Shipment Collection Summary", 'width="470"') +
+          td(`background:${EM.em};color:${EM.gold};font-size:11px;font-weight:700;padding:6px 10px;text-align:right;border-bottom:2px solid ${EM.gold};`, esc(reportDateValue()), 'width="230"') +
+          `</tr></table>`;
+        const strip = `${open("margin-top:6px;")}<tr>` + S.metrics.map((m) => td(`background:${EM.em};border:1px solid ${EM.gold};padding:4px 8px;vertical-align:top;`,
+          `<div style="font-size:9.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:${EM.gold};">${esc(m.label)}</div>` +
+          `<div style="font-size:11.5px;font-weight:700;color:#ffffff;">${esc(m.value)}${m.sub ? ` <span style="font-weight:400;color:#d8e8de;font-size:10.5px;">${esc(m.sub)}</span>` : ""}</div>`,
+          `width="${W / 4}"`)).join("") + `</tr><tr>` +
+          td(`background:#F4F8F5;border:1px solid ${EM.line};padding:4px 8px;font-size:10.5px;color:${EM.ink};`,
+            `FM sellers <b>${t.fmSellers}</b> &nbsp;|&nbsp; Collected <b>${t.collected}</b> &nbsp;|&nbsp; Not collected <b>${t.notCollected}</b> &nbsp;|&nbsp; FM shipments <b>${t.fmShipments}</b> &nbsp;|&nbsp; Collected shipments <b>${t.collectedShipments}</b>`, 'colspan="4"') +
+          `</tr></table>`;
+        if (!withTables) return `<div style="width:${W}px;max-width:100%;${F}">${head}${strip}</div>`;
+
         const detail = (title, cols, rows) => {
-          const colgroup = "<colgroup>" + cols.map((c) => `<col style="width:${c.w}px">`).join("") + "</colgroup>";
-          const banner = `<tr>${td(`background:${EM.mid};color:#ffffff;font-size:11px;font-weight:700;padding:3px 8px;border-left:3px solid ${EM.gold};`, esc(title), `colspan="${cols.length}"`)}</tr>`;
-          const th = "<tr>" + cols.map((c) => td(`background:${EM.mint};color:${EM.em};font-size:10.5px;font-weight:700;padding:3px 5px;border-bottom:2px solid ${EM.gold};text-align:${c.al};`, esc(c.h))).join("") + "</tr>";
+          const banner = `${open("margin-top:8px;")}<tr>${td(`background:${EM.mid};color:#ffffff;font-size:11px;font-weight:700;padding:3px 8px;border-left:3px solid ${EM.gold};`, esc(title))}</tr></table>`;
+          const th = cols.map((c) => td(`background:${EM.mint};color:${EM.em};font-size:10.5px;font-weight:700;padding:3px 5px;border-bottom:2px solid ${EM.gold};text-align:${c.al};`, esc(c.h), `width="${c.w}"`)).join("");
           const base = (al) => `font-size:10.5px;color:${EM.ink};padding:3px 5px;border-bottom:1px solid ${EM.line};text-align:${al};word-wrap:break-word;overflow-wrap:anywhere;`;
           const body = rows.length
             ? rows.map((r) => "<tr>" + cols.map((c) => td(base(c.al) + (c.tint ? c.tint(r) : ""), esc(String(c.get(r) ?? "")))).join("") + "</tr>").join("")
             : `<tr>${td(base("center") + "color:#5E6E65;font-style:italic;", "No rows", `colspan="${cols.length}"`)}</tr>`;
           const tot = "<tr>" + cols.map((c, i) => td(`background:${EM.soft};font-size:10.5px;font-weight:700;color:${EM.em};padding:4px 5px;border-top:1px solid ${EM.em};border-bottom:3px double ${EM.em};text-align:${c.al};`,
             esc(i === 0 ? "TOTAL" : c.total ? c.total(rows) : ""))).join("") + "</tr>";
-          return `${tableOpen}margin-top:8px;">${colgroup}${banner}${th}${body}${tot}</table>`;
+          return `${banner}${open()}<tr>${th}</tr>${body}${tot}</table>`;
         };
-        const varTint = (r) => (num(r.variance) > 0 ? `background:${EM.gT};color:${EM.gX};font-weight:700;` : num(r.variance) < 0 ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : "");
+        const sumCol = (k) => (rows) => String(sumOfRows(rows, k));
+        const sumVar = (rows) => signedOf(sumOfRows(rows, "variance"));
+        const varTint = (r) => (numOf(r.variance) > 0 ? `background:${EM.gT};color:${EM.gX};font-weight:700;` : numOf(r.variance) < 0 ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : "");
         const colCollected = [
-          { h: "Seller", al: "left", w: 230, get: (r) => r.seller },
-          { h: "Route", al: "left", w: 170, get: (r) => r.route },
-          { h: "FM", al: "center", w: 55, get: (r) => num(r.fmCount), total: sumCol("fmCount") },
-          { h: "Actual", al: "center", w: 65, get: (r) => num(r.actual), total: sumCol("actual") },
-          { h: "Var", al: "center", w: 65, get: (r) => signed(r.variance), tint: varTint, total: sumVar },
-          { h: "Status", al: "center", w: 135, get: (r) => r.status || "Collected", tint: () => `background:${EM.gT};color:${EM.gX};font-weight:700;` }
+          { h: "Seller", al: "left", w: 215, get: (r) => r.seller },
+          { h: "Route", al: "left", w: 145, get: (r) => r.route },
+          { h: "FM", al: "center", w: 45, get: (r) => numOf(r.fmCount), total: sumCol("fmCount") },
+          { h: "DA Actual Collected", al: "center", w: 95, get: (r) => numOf(r.actual), total: sumCol("actual") },
+          { h: "Var", al: "center", w: 55, get: (r) => signedOf(r.variance), tint: varTint, total: sumVar },
+          { h: "Status", al: "center", w: 145, get: (r) => r.status || "Collected", tint: () => `background:${EM.gT};color:${EM.gX};font-weight:700;` }
         ];
         const colNot = [
-          { h: "Seller", al: "left", w: 220, get: (r) => r.seller },
-          { h: "Route", al: "left", w: 160, get: (r) => r.route },
-          { h: "FM", al: "center", w: 50, get: (r) => num(r.fmCount), total: sumCol("fmCount") },
-          { h: "Var", al: "center", w: 55, get: (r) => signed(r.variance), tint: (r) => (num(r.variance) ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : ""), total: sumVar },
-          { h: "Reason", al: "left", w: 235, get: (r) => r.reason || r.notCollectedReason || "" }
+          { h: "Seller", al: "left", w: 210, get: (r) => r.seller },
+          { h: "Route", al: "left", w: 150, get: (r) => r.route },
+          { h: "FM", al: "center", w: 45, get: (r) => numOf(r.fmCount), total: sumCol("fmCount") },
+          { h: "Var", al: "center", w: 55, get: (r) => signedOf(r.variance), tint: (r) => (numOf(r.variance) ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : ""), total: sumVar },
+          { h: "Reason", al: "left", w: 240, get: (r) => r.reason || r.notCollectedReason || "" }
         ];
-        return `<div style="width:720px;max-width:100%;background:#ffffff;${F}">${summary}` +
+        return `<div style="width:${W}px;max-width:100%;background:#ffffff;${F}">${head}${strip}` +
           detail(`Collected - ${dash1Rows.length} seller${dash1Rows.length === 1 ? "" : "s"}`, colCollected, dash1Rows) +
-          detail(`Not Collected - ${dash2Rows.length} seller${dash2Rows.length === 1 ? "" : "s"}`, colNot, dash2Rows) + "</div>";
+          detail(`Not Collected - ${dash2Rows.length} seller${dash2Rows.length === 1 ? "" : "s"}`, colNot, dash2Rows) + `</div>`;
       }
 
       function renderFinal() {
@@ -2490,7 +2540,7 @@
       if ($("copyEmailBtn")) {
         $("copyEmailBtn").onclick = async () => {
           if (!hasDashData()) return expErr("No data to copy. Run Reconcile first.");
-          const ok = await copyRich(emailHtml(false), emailText());
+          const ok = await copyRich(emailHtml(true), emailText());
           if (ok) expNote("Email summary copied.");
           else expErr("Copy was blocked by the browser. Use Download Snapshot PNG instead.");
         };
@@ -2515,11 +2565,11 @@
             if (!(await ensureHtml2Canvas())) return expErr("html2canvas could not be loaded (offline or CDN blocked). Use Copy Email Summary instead.");
             host = document.createElement("div");
             host.id = "snapshotHost";
-            host.style.cssText = "position:fixed;left:-10000px;top:0;width:720px;background:#ffffff;";
+            host.style.cssText = "position:fixed;left:-10000px;top:0;width:700px;background:#ffffff;";
             host.innerHTML = emailHtml(true);
             document.body.appendChild(host);
             const canvas = await window.html2canvas(host, {
-              scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, width: 720, windowWidth: 720,
+              scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, width: 700, windowWidth: 700,
               onclone: (doc) => { const el = doc.getElementById("snapshotHost"); if (el) { el.style.position = "absolute"; el.style.left = "0"; el.style.top = "0"; } }
             });
             const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
@@ -2536,6 +2586,7 @@
       }
 
       document.querySelectorAll("[data-proxy]").forEach((b) => { b.onclick = () => $(b.dataset.proxy)?.click(); });
+      if ($("reportDate")) $("reportDate").addEventListener("change", renderSummaryStrip);
       renderSummaryStrip();
 
       let liveActualTimer = null;
