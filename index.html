@@ -138,7 +138,7 @@
     .kpi .lbl { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 2px; }
     .mini-table-shell, .pivot-shell { contain: layout paint; overscroll-behavior: contain; max-height: 380px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--card); scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); }
     table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
-    th, td { border: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; text-align: start; white-space: nowrap; }
+    th, td { border: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; text-align: center; vertical-align: middle; white-space: nowrap; }
     th { background: var(--table-head); color: var(--table-text); position: sticky; top: 0; z-index: 2; font-weight: 700; }
     tbody tr:last-child td { border-bottom: 0; }
     tbody tr:nth-child(even) { background: var(--surface); }
@@ -200,8 +200,7 @@
     details.saved-links { margin-top: 14px; }
     details.saved-links summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
     /* ===== Dashboard tables: centered cells, inline editors ===== */
-    .dash-table th, .dash-table td { text-align: center; vertical-align: middle; }
-    .cell-edit { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+        .cell-edit { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
     .cell-select { max-width: 250px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; text-overflow: ellipsis; cursor: pointer; }
     .cell-select.changed { border-color: var(--gold); }
     .reason-select { min-width: 150px; text-align: center; }
@@ -1863,7 +1862,7 @@
         const detail = (title, cols, rows) => {
           const banner = `${open("margin-top:8px;")}<tr>${td(`background:${EM.mid};color:#ffffff;font-size:11px;font-weight:700;padding:3px 8px;border-left:3px solid ${EM.gold};`, esc(title))}</tr></table>`;
           const th = cols.map((c) => td(`background:${EM.mint};color:${EM.em};font-size:10.5px;font-weight:700;padding:3px 5px;border-bottom:2px solid ${EM.gold};text-align:${c.al};`, esc(c.h), `width="${c.w}"`)).join("");
-          const base = (al) => `font-size:10.5px;color:${EM.ink};padding:3px 5px;border-bottom:1px solid ${EM.line};text-align:${al};word-wrap:break-word;overflow-wrap:anywhere;`;
+          const base = (al) => `font-size:10.5px;color:${EM.ink};padding:3px 5px;border-bottom:1px solid ${EM.line};text-align:${al};vertical-align:middle;word-wrap:break-word;overflow-wrap:anywhere;`;
           const body = rows.length
             ? rows.map((r) => "<tr>" + cols.map((c) => td(base(c.al) + (c.tint ? c.tint(r) : ""), esc(String(c.get(r) ?? "")))).join("") + "</tr>").join("")
             : `<tr>${td(base("center") + "color:#5E6E65;font-style:italic;", "No rows", `colspan="${cols.length}"`)}</tr>`;
@@ -1875,19 +1874,19 @@
         const sumVar = (rows) => signedOf(sumOfRows(rows, "variance"));
         const varTint = (r) => (numOf(r.variance) > 0 ? `background:${EM.gT};color:${EM.gX};font-weight:700;` : numOf(r.variance) < 0 ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : "");
         const colCollected = [
-          { h: "Seller", al: "left", w: 215, get: (r) => r.seller },
-          { h: "Route", al: "left", w: 145, get: (r) => r.route },
+          { h: "Seller", al: "center", w: 215, get: (r) => r.seller },
+          { h: "Route", al: "center", w: 145, get: (r) => r.route },
           { h: "FM", al: "center", w: 45, get: (r) => numOf(r.fmCount), total: sumCol("fmCount") },
           { h: "DA Actual Collected", al: "center", w: 95, get: (r) => numOf(r.actual), total: sumCol("actual") },
           { h: "Var", al: "center", w: 55, get: (r) => signedOf(r.variance), tint: varTint, total: sumVar },
           { h: "Status", al: "center", w: 145, get: (r) => r.status || "Collected", tint: () => `background:${EM.gT};color:${EM.gX};font-weight:700;` }
         ];
         const colNot = [
-          { h: "Seller", al: "left", w: 210, get: (r) => r.seller },
-          { h: "Route", al: "left", w: 150, get: (r) => r.route },
+          { h: "Seller", al: "center", w: 210, get: (r) => r.seller },
+          { h: "Route", al: "center", w: 150, get: (r) => r.route },
           { h: "FM", al: "center", w: 45, get: (r) => numOf(r.fmCount), total: sumCol("fmCount") },
           { h: "Var", al: "center", w: 55, get: (r) => signedOf(r.variance), tint: (r) => (numOf(r.variance) ? `background:${EM.rT};color:${EM.rX};font-weight:700;` : ""), total: sumVar },
-          { h: "Reason", al: "left", w: 240, get: (r) => reasonNorm(r.reason) || reasonNorm(r.notCollectedReason) }
+          { h: "Reason", al: "center", w: 240, get: (r) => reasonNorm(r.reason) || reasonNorm(r.notCollectedReason) }
         ];
         return `<div style="width:${W}px;max-width:100%;background:#ffffff;${F}">${head}${strip}` +
           detail(`Collected - ${dash1Rows.length} seller${dash1Rows.length === 1 ? "" : "s"}`, colCollected, dash1Rows) +
@@ -2546,7 +2545,7 @@
         const t = merge(1, 1, COLS);
         t.value = `${bannerText}  |  ${dateVal}`;
         t.font = { name: "Calibri", size: 13, bold: true, color: { argb: XL.white } };
-        t.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+        t.alignment = { vertical: "middle", horizontal: "center", indent: 1 };
         paint(1, 1, COLS, (c) => { c.fill = fill(XL.emerald); c.border = { bottom: side("medium", XL.gold) }; });
 
         // Rows 2-3: 4-metric summary block (same metrics as the on-screen strip)
@@ -2573,7 +2572,7 @@
           c.value = h;
           c.font = { name: "Calibri", size: 10, bold: true, color: { argb: XL.emerald } };
           c.fill = fill(XL.mint);
-          c.alignment = { vertical: "middle", horizontal: [1, 3, 4, 7, 8].includes(i + 1) ? "center" : "left", wrapText: true };
+          c.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
           c.border = { top: side("thin", XL.line), bottom: side("medium", XL.gold) };
         });
 
@@ -2595,7 +2594,7 @@
             const c = row.getCell(ci + 1);
             c.value = v;
             c.font = { name: "Calibri", size: 10, color: { argb: XL.ink } };
-            c.alignment = { vertical: "middle", horizontal: [1, 3, 4, 7, 8].includes(ci + 1) ? "center" : "left" };
+            c.alignment = { vertical: "middle", horizontal: "center" };
             c.border = { bottom: side("thin", XL.line) };
           });
           row.getCell(3).numFmt = "0"; row.getCell(7).numFmt = "0"; row.getCell(8).numFmt = varFmt;
@@ -2617,7 +2616,7 @@
           cell.fill = fill(XL.goldSoft);
           cell.font = { name: "Calibri", size: 10.5, bold: true, color: { argb: XL.emerald } };
           cell.border = { top: side("thin", XL.emerald), bottom: side("double", XL.emerald) };
-          cell.alignment = { vertical: "middle", horizontal: c === 1 ? "left" : "center", indent: c === 1 ? 1 : 0 };
+          cell.alignment = { vertical: "middle", horizontal: "center" };
         }
         [[3, "C", sumFm, "0"], [7, "G", sumAct, "0"], [8, "H", sumVar, varFmt]].forEach(([ci, L, res, fmt]) => {
           const cell = ws.getCell(totalRow, ci);
