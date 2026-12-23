@@ -188,6 +188,10 @@
     .sum-donut { flex-shrink: 0; }
     .hub-card .card-head { margin-bottom: 8px; }
     .hub-row { display: grid; grid-template-columns: minmax(150px, 38%) minmax(0, 1fr) 72px; gap: 14px; align-items: center; padding: 8px 0; font-size: 12.5px; }
+    .col-chart { display: flex; gap: 12px; overflow-x: auto; padding: 8px 0; align-items: flex-start; }
+    .col { flex: 1; min-width: 90px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; text-align: center; }
+    .col-track { height: 220px; width: 34px; display: flex; align-items: flex-end; background: var(--border); border-radius: 8px; overflow: hidden; }
+    .col-track i { display: block; width: 100%; background: #0f5132; }
     .hub-row + .hub-row { border-top: 1px solid var(--border); }
     .hub-row .sum-bar { margin-top: 0; height: 6px; }
     .hub-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; font-weight: 500; }
@@ -309,6 +313,48 @@
     [data-theme="dark"] .chip-ok { border: 1px solid rgb(79 220 145 / 30%); }
     [data-theme="dark"] .cell-select { background: var(--surface); }
     [data-theme="dark"] option { background: #101722; color: var(--text); }
+      .vpu-group > summary { cursor: pointer; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; font-weight: 700; margin-bottom: 8px; }
+    .vpu-items { display: flex; flex-direction: column; gap: 8px; padding-inline-start: 10px; }
+    @media (max-width: 760px) {
+      .vpu-group { grid-column: span 3; position: relative; }
+      .vpu-group > summary { margin: 0; text-align: center; }
+      .vpu-items { position: absolute; bottom: calc(100% + 10px); inset-inline: 0; padding: 8px; background: var(--sidebar-bg); border: 1px solid var(--border); border-radius: 12px; }
+    }
+    html { scroll-behavior: smooth; }
+    button, summary, select, input, textarea, .card { transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .12s ease; }
+    button:active, summary:active { transform: scale(.98); }
+    .vpu-group > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; user-select: none; }
+    .vpu-group > summary::-webkit-details-marker { display: none; }
+    .vpu-group > summary::after { content: "⌄"; font-size: 18px; transition: transform .25s ease; }
+    .vpu-group[open] > summary::after { transform: rotate(180deg); }
+    .vpu-group > summary:hover { border-color: var(--focus); }
+    .vpu-group { interpolate-size: allow-keywords; }
+    .vpu-group::details-content { height: 0; overflow: clip; transition: height .25s ease, content-visibility .25s allow-discrete; }
+    .vpu-group[open]::details-content { height: auto; }
+    @media (max-width: 760px) { .vpu-group::details-content { overflow: visible; } }
+    .vpu-group[open] .vpu-items { animation: soft-in .25s ease; }
+    .tab-panel.active { animation: soft-in .28s ease; }
+    @keyframes soft-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+    tr.tinted > td { background: var(--rt) !important; }
+    .rank-list { display: flex; flex-direction: column; gap: 10px; }
+  .rank-row { border: 1px solid var(--border); border-inline-start: 4px solid var(--border); border-radius: 12px; }
+  .rank-row.r1 { border-inline-start-color: #d4a017; } .rank-row.r2 { border-inline-start-color: #94a3b8; } .rank-row.r3 { border-inline-start-color: #c2703d; }
+  .rank-row > summary { display: grid; grid-template-columns: 46px minmax(220px, 2.4fr) repeat(4, minmax(120px, 1fr)) 110px; gap: 14px; align-items: center; padding: 14px; cursor: pointer; list-style: none; }
+  .rank-row > summary::-webkit-details-marker { display: none; }
+  .rank-row summary > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .rank-row small { font-size: 11px; opacity: .65; }
+  .rank-row summary > .rank-no { width: 40px; height: 40px; border-radius: 50%; align-items: center; justify-content: center; font-weight: 800; background: var(--border); }
+  .rank-row.r1 summary > .rank-no { background: #facc15; color: #111827; } .rank-row.r2 summary > .rank-no { background: #cbd5e1; color: #111827; } .rank-row.r3 summary > .rank-no { background: #e8a87c; color: #111827; }
+  .rank-bar { display: block; height: 6px; border-radius: 4px; background: var(--border); overflow: hidden; }
+  .rank-bar i { display: block; height: 100%; background: #0f8a55; }
+  .rank-miss { color: #c2680c; }
+  .rank-row em { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; width: fit-content; color: #111827; }
+  .st-ok { background: #a7f3d0; } .st-mid { background: #bfdbfe; } .st-wait { background: #fde68a; }
+  .rank-more { font-size: 12px; font-weight: 700; }
+  .rank-detail { padding: 0 16px 12px 74px; font-size: 13px; }
+  .rank-list { overflow-x: auto; }
+  .rank-row { min-width: 900px; }
   </style>
 <base target="_blank">
 </head>
@@ -319,9 +365,11 @@
       <div class="sidebar-navigation">
         <p class="section-label">Workflow</p>
         <nav class="tabs" aria-label="Sections">
+          <details class="vpu-group"><summary>VPU</summary><div class="vpu-items">
           <button type="button" class="tab-btn active" data-tab="tab1"><span class="tab-number" aria-hidden="true">1</span><span>FM Images</span><span class="tab-check" id="tab1Check" aria-hidden="true">✓</span></button>
           <button type="button" class="tab-btn" data-tab="tab2"><span class="tab-number" aria-hidden="true">2</span><span>Actual Data</span><span class="tab-check" id="tab2Check" aria-hidden="true">✓</span></button>
           <button type="button" class="tab-btn" data-tab="tab3"><span class="tab-number" aria-hidden="true">3</span><span>Reconcile &amp; Export <span id="tab3Badge" class="muted">(0)</span></span></button>
+          </div></details>
           <hr class="nav-sep" aria-hidden="true" />
           <button type="button" class="tab-btn" data-tab="tab4"><span class="tab-number" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M17 12v3M20 12v2"/></svg></span><span>API Key</span></button>
         </nav>
@@ -988,7 +1036,7 @@
           for (const file of validImgs) {
             parts.push({ inlineData: await readImageBase64(file) });
           }
-          const parsed = await callGemini(parts);
+          const parsed = await callGeminiChecked(parts);
           const lines = (Array.isArray(parsed) ? parsed : [])
             .map((r) => {
               const name = String(r?.sellerName ?? r?.seller ?? "").trim();
@@ -1064,6 +1112,25 @@
         }
       }
 
+      let aiProblems = new Set();
+      const canon = (x) => {
+        if (Array.isArray(x)) {
+          const items = x.map(canon);
+          if (!x.some(Array.isArray)) items.sort();
+          return "[" + items.join(",") + "]";
+        }
+        if (x && typeof x === "object") return "{" + Object.keys(x).sort().map((k) => k + ":" + canon(x[k])).join(",") + "}";
+        return String(x).trim().toLowerCase();
+      };
+      async function callGeminiChecked(parts) {
+        const [a, b] = await Promise.all([callGemini(parts), callGemini(parts)]);
+        if (canon(a) === canon(b)) return a;
+        const c = await callGemini([...parts, { text: "Two readings of these images disagree.\nReading 1: " + JSON.stringify(a) + "\nReading 2: " + JSON.stringify(b) +
+          "\nRe-read every image row by row and check each name and number. Return ONLY the correct JSON in the same format." }]);
+        if (canon(c) !== canon(a) && canon(c) !== canon(b)) alert("تنبيه: الـ AI قرا الصورة 3 مرات وطلع 3 نتايج مختلفة. لازم تراجع أسامي وأعداد الصور دي بإيدك.");
+        return c;
+      }
+
       async function callGemini(parts) {
         const key = getApiKey();
         if (!key) throw new Error("Pin your Gemini API key first.");
@@ -1126,6 +1193,8 @@
         "Timing issue from DA", "Out of Zone", "Seller Not Ready", "There wasn't enough time", "On Leave",
         "issue from the FM", "There was no vehicle assigned to the route.", "A vendor-related issue.", "Not answering calls.", "Vehicle issue."
       ];
+      const REASON_COLORS = ["#fde68a", "#fecaca", "#fed7aa", "#bfdbfe", "#ddd6fe", "#a7f3d0", "#fbcfe8", "#a5f3fc", "#d9f99d", "#e2e8f0"];
+      const tint = (v) => (v ? `background:${REASON_COLORS[REASON_OPTIONS.indexOf(v)]};color:#111827;` : "");
       const reasonNorm = (v) => {
         const t = String(v ?? "").trim();
         if (!t) return "";
@@ -1218,6 +1287,7 @@
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
           'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
 
+        const worker = async () => {
         while (activeJob.queue.length) {
           const batch = activeJob.queue.splice(0, BATCH_SIZE);
           const parts = [{ text: prompt }];
@@ -1235,7 +1305,7 @@
           }
           if (!valid.length) { batch.forEach((i) => queuedFm.delete(i)); continue; }
           try {
-            const parsed = await callGemini(parts);
+            const parsed = await callGeminiChecked(parts);
             if (Array.isArray(parsed) && parsed.length === valid.length && Array.isArray(parsed[0])) {
               valid.forEach((idx, i) => {
                 fmRowsByFile[idx] = parsed[i] || [];
@@ -1265,6 +1335,8 @@
             if ($("fmCount")) $("fmCount").textContent = `${imgLabel(fmFiles.length)} (${activeJob.done}/${activeJob.total})`;
           }
         }
+        };
+        await Promise.all([worker(), worker(), worker()]);
 
         failedIndices = Array.from(nextFailed);
         updateRetryBtn();
@@ -1422,10 +1494,10 @@
       }
 
       const actualExceptionPatterns = [
-        ["إجازة", /إجازة|اجازة|\b(?:vacation|on\s+leave|day\s+off)\b/i],
-        ["مش جاهز", /مش\s+جاهز|غير\s+جاهز|\b(?:not\s+ready|pending)\b/i],
-        ["مرتجع", /مرتجع|\b(?:return|rtn)\b/i],
-        ["تأجيل", /تأجيل|تاجيل|\b(?:postpone|delay)\b/i],
+        ["إجازة", /إجازة|اجازة|اجازه|إجازه|\b(?:vacation|on\s+leave|day\s+off)\b/i],
+        ["مش جاهز", /(?:مش|غير|مو)\s*(?:جاهز|موجود)(?:ين|ة|ه)?|مقفول(?:ين|ة|ه)?|مغلق(?:ة|ه)?|قافل(?:ين|ة|ه)?|(?:مش|ما)\s*بي?رد(?:ش|وا)?|مشكل[ةه]|الغ(?:ى|ي|اء)|كنسل|\b(?:not\s+ready|closed|cancel(?:led)?|pending)\b/i],
+        ["تأجيل", /تأجيل|تاجيل|اتأجل|اتاجل|مؤجل|\b(?:postpone|delay)(?:d)?\b/i],
+        ["مرتجع", /مرتجع(?:ات)?|\b(?:returns?|rtn)\b/i],
         ["تسليم", /تسليم|تسلیم|سلمت|سلمنا/]
       ];
 
@@ -1677,7 +1749,7 @@
         };
       }
 
-      const EXC_REASON = { "مش جاهز": "Seller Not Ready", "إجازة": "On Leave" }; // postponed has no matching dropdown option
+      const EXC_REASON = { "مش جاهز": "Seller Not Ready", "إجازة": "Seller Not Ready", "تأجيل": "Seller Not Ready" };
       // yyyy-mm-dd -> M/D/YYYY (same as the Google Sheet)
       function fmtDate(v) {
         const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -1695,6 +1767,14 @@
           const k = normalizeSeller(e.sellerName);
           if (!k || !EXC_REASON[e.status] || reasonByKey.has(k)) return;
           reasonByKey.set(k, EXC_REASON[e.status]);
+        });
+        const flat = (t) => " " + cleanName(t) + " ";
+        fmRows.forEach((fm) => {
+          const k = normalizeSeller(fm.sellerName);
+          if (!k || reasonByKey.has(k)) return;
+          const names = [fm.sellerName, en(fm.sellerName)].map(flat).filter((n) => n.trim().length > 2);
+          const hit = aiProblems.has(k) || actualExceptions.some((e) => EXC_REASON[e.status] && names.some((n) => flat(e.rawLine).includes(n)));
+          if (hit) reasonByKey.set(k, "Seller Not Ready");
         });
         const map = new Map();
         actualRows.forEach((r) => {
@@ -1769,6 +1849,23 @@
               notCollectedReason: ""
             });
           }
+        });
+        const listed = new Set([...map.keys(), ...fmRows.map((r) => normalizeSeller(r.sellerName))]);
+        actualExceptions.forEach((e) => {
+          const key = normalizeSeller(e.sellerName);
+          if (!key || !EXC_REASON[e.status] || listed.has(key) || /مرتجع|\b(?:returns?|rtn)\b/i.test(e.rawLine)) return;
+          const line = cleanName(e.rawLine);
+          if (fmRows.some((f) => nameScore(f.sellerName, e.sellerName) >= 0.78 || line.includes(cleanName(f.sellerName)))) return;
+          listed.add(key);
+          const rk = rowKey(e.sellerName, DEFAULT_EXTRA_ROUTE);
+          const ro = reasonOverrides[rk];
+          dash2Rows.push({
+            date: dateVal, seller: en(e.sellerName), fmCount: 0, status: "Not Collected",
+            reason: ro && "reason" in ro ? ro.reason : "Seller Not Ready",
+            route: rowRouteOverrides[rk] ? normalizeRoute(rowRouteOverrides[rk]) : DEFAULT_EXTRA_ROUTE,
+            routeOrig: DEFAULT_EXTRA_ROUTE, rk, actual: 0, variance: 0,
+            notCollectedReason: ro && "nc" in ro ? ro.nc : ""
+          });
         });
         renderFinal();
         saveState(true);
@@ -1850,9 +1947,24 @@
         const ratioTile =
           `<div class="sum-tile"><div class="sum-body"><div class="sum-label">${esc(mRatio.label)}</div>` +
           `<div class="ratio-row">${donut}<div><div class="ratio-val">${esc(mRatio.value)}</div><div class="sum-sub">${esc(mRatio.sub)} sellers</div></div></div></div></div>`;
-        const hubRows = S.hubs.slice(0, 10).map(([h, n]) =>
-          `<div class="hub-row"><span class="hub-name" title="${esc(h)}">${esc(h)}</span>` +
-          `<span class="hub-ticks" aria-hidden="true"><i style="--w:${w(n, topN)}%"></i></span>${bar(w(n, topN))}<span class="hub-val">${n} shp</span></div>`).join("");
+        const sold = dash1Rows, miss = dash2Rows;
+        const hubRows = `<div class="rank-list">` + S.hubs.map(([h, shp], i) => {
+          const got = sold.filter((r) => hubOf(r) === h), no = miss.filter((r) => hubOf(r) === h);
+          const total = got.length + no.length;
+          const p = total ? Math.round((got.length / total) * 100) : 0;
+          const status = !no.length ? ["Completed", "ok"] : got.length ? ["In Progress", "mid"] : ["Pending Collection", "wait"];
+          const names = (rows) => rows.map((r) => esc(en(r.seller))).join("، ") || "—";
+          const type = /Secondary/i.test(h) ? "Secondary Hub" : /Primary/i.test(h) ? "Primary Hub" : "Hub Branch";
+          return `<details class="rank-row r${i + 1}"><summary>` +
+            `<span class="rank-no">#${i + 1}</span>` +
+            `<span class="rank-name"><b>${esc(h)}</b><small>${esc(zoneOf({ hub: h }))} · ${type}</small></span>` +
+            `<span><small>COLLECTED</small><b>${shp} shp</b><span class="rank-bar"><i style="width:${topN ? Math.round((shp / topN) * 100) : 0}%"></i></span></span>` +
+            `<span><small>SELLERS COLLECTED</small><b>${got.length} / ${total}</b><small>${p}% complete</small></span>` +
+            `<span><small>NOT COLLECTED</small><b class="rank-miss">${no.length} Sellers (${total ? 100 - p : 0}%)</b></span>` +
+            `<span><small>STATUS</small><em class="st-${status[1]}">${status[0]}</em></span>` +
+            `<span class="rank-more">View Details ▾</span></summary>` +
+            `<div class="rank-detail"><p><b>Collected:</b> ${names(got)}</p><p><b>Not Collected:</b> ${names(no)}</p></div></details>`;
+        }).join("") + `</div>`;
         el.innerHTML =
           `<div class="sec-head"><h2>Daily Summary</h2><span class="badge">${esc(reportDateValue())}</span></div>` +
           `<div class="sum-tiles">${ratioTile}${tile(mTop, bar(w(topN, topN)))}${tile(mLow, bar(w(lowN, topN)))}${tile(mZone, bar(w(zoneN, S.totals.collected)))}</div>` +
@@ -1965,17 +2077,18 @@
           else if (!routeSet.has(cur)) opts = `<option value="${esc(cur)}" selected>${esc(cur)}</option>` + opts;
           else opts = pick(opts, cur);
           const changed = r.routeOrig !== undefined && r.route !== r.routeOrig;
-          return `<td><div class="cell-edit"><select class="cell-select route-select${changed ? " changed" : ""}" data-d="${d}" data-i="${i}" name="route-${d}-${i}" autocomplete="off" aria-label="Route">${opts}</select>` +
+          return `<td><div class="cell-edit"><select style="${d === 2 ? tint(reasonNorm(r.reason) || reasonNorm(r.notCollectedReason)) : ""}" class="cell-select route-select${changed ? " changed" : ""}" data-d="${d}" data-i="${i}" name="route-${d}-${i}" autocomplete="off" aria-label="Route">${opts}</select>` +
             (changed ? `<button type="button" class="cell-reset" data-d="${d}" data-i="${i}" title="Reset to original route" aria-label="Reset route">↺</button>` : "") + "</div></td>";
         };
         const reasonCell = (val, f, i) => {
           const v = reasonNorm(val);
-          return `<td><select class="cell-select reason-select${v ? " has" : ""}" data-d="2" data-i="${i}" data-f="${f}" name="reason-${f}-${i}" autocomplete="off" aria-label="Reason">${v ? pick(reasonBase, v) : reasonBase}</select></td>`;
+          return `<td><select style="${tint(v)}" class="cell-select reason-select${v ? " has" : ""}" data-d="2" data-i="${i}" data-f="${f}" name="reason-${f}-${i}" autocomplete="off" aria-label="Reason">${v ? pick(reasonBase, v) : reasonBase}</select></td>`;
         };
         const rowHtml = (d) => (r, i) => {
           const cells = rowToCells(r);
           const cls = cells[3] === "Collected" ? "chip chip-ok" : "chip chip-bad";
-          return "<tr>" + cells.map((c, idx) => {
+          const rv = d === 2 ? reasonNorm(r.reason) || reasonNorm(r.notCollectedReason) : "";
+          return `<tr${rv ? ` class="tinted" style="--rt:${REASON_COLORS[REASON_OPTIONS.indexOf(rv)]}66"` : ""}>` + cells.map((c, idx) => {
             if (idx === 3) return `<td><span class="${cls}">${esc(c)}</span></td>`;
             if (idx === 5) return routeCell(r, d, i);
             if (d === 2 && idx === 4) return reasonCell(r.reason, "reason", i);
@@ -2024,6 +2137,13 @@
             persistReasons();
           }
           sel.classList.toggle("has", !!sel.value);
+          // repaint the whole row as soon as a reason is picked
+          const tr = sel.closest("tr");
+          const rv = reasonNorm(r.reason) || reasonNorm(r.notCollectedReason);
+          tr.classList.toggle("tinted", !!rv);
+          if (rv) tr.style.setProperty("--rt", REASON_COLORS[REASON_OPTIONS.indexOf(rv)] + "66");
+          tr.querySelectorAll(".route-select").forEach((el) => { el.style.cssText = tint(rv); });
+          tr.querySelectorAll(".reason-select").forEach((el) => { el.style.cssText = tint(reasonNorm(el.value)); });
           if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
           saveState();
         }
@@ -2082,7 +2202,6 @@
             lookalikes.map((x) => `• "${esc(x.r.seller)}" ↔ "${esc(x.s.name)}"`).join("<br>"), "links", "Review links");
         }
         if (extras.length) {
-          issue("warn", `⚠ ${extras.length} name${extras.length === 1 ? "" : "s"} not in FM (placed on ${esc(DEFAULT_EXTRA_ROUTE)}): ${extras.map((r) => esc(r.seller)).join(", ")}`, "links", "Assign routes");
         }
         multiRouteWarnings.forEach((w) => issue("warn", "⚠ " + esc(w), "dash", "View tables"));
         const returns = actualExceptions.filter((e) => e.status === "مرتجع").length;
@@ -2295,6 +2414,7 @@
         if (smartBusy) return;
         await ensureEnglishNames();
         reconcile();
+        if (actualUnparsed.length) alert("تنبيه: السطور دي مافهمتهاش ومتحسبتش:\n" + actualUnparsed.map((u) => u.line).join("\n"));
         let u = findUnmatchedNames();
         if (!u.fm.length || !u.act.length) return;
         if (!getApiKey()) {
@@ -2332,21 +2452,7 @@
         box._routeList = routeCatalogList(catalogMap);
         const savedWasOpen = !!box.querySelector("details.saved-links[open]");
 
-        let html = "";
-        const notCollected = [...new Set(dash2Rows.map((r) => r.seller))];
-        if (manualExtras.length) {
-          manualExtras.forEach((n, i) => {
-            const cur = routeOverrides[normalizeSeller(n)] || "";
-            const sug = suggestionsFor(n, notCollected).map((s) =>
-              `<button type="button" class="btn btn-secondary" data-sug="${i}" data-name="${esc(s.name)}" style="min-height:30px;padding:3px 10px;font-size:11px;">Link to ${esc(s.name)}</button>`).join("");
-            html += `<div class="row" style="margin-bottom:8px;"><strong style="min-width:150px;">${esc(n)}</strong>${sug}<span class="muted">Route</span>` +
-              `<div class="combo"><input type="text" data-i="${i}" name="rt-${i}-${Math.random().toString(36).slice(2, 8)}" value="${esc(cur)}" placeholder="Select route..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" role="combobox" aria-autocomplete="list" data-lpignore="true" data-1p-ignore="true" data-form-type="other" /><div class="combo-list"></div></div>` +
-              (cur ? `<a href="#" data-clr="${i}" style="color:#991b1b;text-decoration:none;font-weight:700;" title="Reset to Extra">×</a>` : "") +
-              "</div>";
-          });
-        } else {
-          html += '<p class="muted">No extra names.</p>';
-        }
+        let html = '<p class="muted" dir="rtl">أي اسم مش في الـ FM بينزل على New Nozha لوحده. لو محتاج تغيّره، غيّره من الجدول.</p>';
         const learned = Object.entries(aiAliases);
         if (learned.length) {
           html += `<details class="saved-links"${savedWasOpen ? " open" : ""}><summary>Saved Links (${learned.length})</summary><div class="row" style="margin-top:8px;">` +
