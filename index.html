@@ -355,6 +355,65 @@
   .rank-detail { padding: 0 16px 12px 74px; font-size: 13px; }
   .rank-list { overflow-x: auto; }
   .rank-row { min-width: 900px; }
+    .rank-list { gap: 5px; }
+  .rank-row { border-radius: 9px; font-size: 12px; min-width: 760px; }
+  .rank-row > summary { grid-template-columns: 30px minmax(190px, 2.4fr) repeat(4, minmax(100px, 1fr)) 90px; gap: 10px; padding: 5px 10px; line-height: 1.25; }
+  .rank-row summary > span { gap: 1px; }
+  .rank-row summary > .rank-no { width: 26px; height: 26px; font-size: 11px; }
+  .rank-row small { font-size: 9.5px; }
+  .rank-bar { height: 4px; }
+  .rank-row em { font-size: 10.5px; padding: 1px 8px; }
+  .rank-more { font-size: 10.5px; }
+  .rank-detail { padding: 0 12px 6px 50px; font-size: 11.5px; }
+    .fm3 { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 2.1fr) minmax(210px, 1fr); gap: 18px; align-items: start; }
+  .fm-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .fm3 .card { margin: 0; }
+  .fm3 .dropzone { border-color: var(--accent); background: var(--accent-soft); }
+  .fm3 #fmPickBtn { background: #3f2f9e; color: #fff; border-color: #3f2f9e; }
+  .fm-stack { display: flex; flex-direction: column; gap: 10px; }
+  .fm-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fm-switch { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 4px; }
+  .fm-switch input { appearance: none; width: 36px; height: 20px; border-radius: 20px; background: var(--border); position: relative; cursor: pointer; }
+  .fm-switch input::after { content: ""; position: absolute; width: 16px; height: 16px; top: 2px; left: 2px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .fm-switch input:checked { background: #4f46e5; }
+  .fm-switch input:checked::after { left: 18px; }
+  #fmSearch { max-width: 240px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; }
+  .fm3 .mini-table-shell { min-height: 420px; }
+  #fmTableBody td[colspan] { padding: 120px 12px; }
+  .fm3 .kpi { text-align: start; border-inline-start: 4px solid var(--accent); }
+  @media (max-width: 1100px) { .fm3 { grid-template-columns: minmax(0, 1fr); } }
+    .ad-top { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .ad-top .kpi { min-width: 140px; text-align: start; }
+  .ad-actions { margin-inline-start: auto; display: flex; gap: 10px; }
+  .ad-mid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .ad-mid .card { margin: 0; }
+  #actDropzone { border-color: var(--accent); background: var(--accent-soft); padding: 16px; }
+  #actPickBtn { background: #3f2f9e; color: #fff; border-color: #3f2f9e; }
+  .ad-btns { display: flex; gap: 10px; margin-top: 12px; }
+  .ad-btns #parseActualBtn { flex: 1; }
+  .ad-texts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ad-texts textarea { width: 100%; height: 210px; }
+  .ad-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  #actSearch { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; }
+  .ad-exc { margin: 16px 0 8px; font-size: 14px; }
+  @media (max-width: 1100px) { .ad-mid, .ad-texts { grid-template-columns: minmax(0, 1fr); } .ad-actions { margin-inline-start: 0; } }
+    /* FM page: tools row, full-width numbers, then the whole table */
+  .fm3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+  .fm3 > .fm-col { display: contents; }
+  .fm3 > .fm-col:first-child > .card { order: 1; }
+  .fm3 > .fm-col:last-child > .card:last-child { order: 1; }
+  .fm3 > .fm-col:last-child > .card:first-child { order: 2; grid-column: 1 / -1; }
+  .fm3 > .card { order: 3; grid-column: 1 / -1; min-width: 0; }
+  .fm3 > .fm-col:last-child > .card:first-child .fm-stack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fm3 .kpi { text-align: center; }
+  .fm3 .mini-table-shell { max-height: none; height: auto; min-height: 0; overflow: visible; }
+  .fm3 .mini-table-shell table { width: 100%; min-width: 0; }
+  .fm3 .mini-table-shell th { position: static; }
+  .fm3 .mini-table-shell th, .fm3 .mini-table-shell td { white-space: normal; overflow-wrap: anywhere; }
+  #fmTableBody td[colspan] { padding: 40px 12px; }
+  @media (max-width: 1100px) { .fm3 { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 640px) { .fm3 > .fm-col:last-child > .card:first-child .fm-stack { gap: 6px; } .fm3 .mini-table-shell th, .fm3 .mini-table-shell td { padding: 6px 3px; font-size: 11px; } }
+    select.route-select[data-wh="1"] { border: 2px solid #dc2626; }
   </style>
 <base target="_blank">
 </head>
@@ -386,109 +445,90 @@
       </header>
 
     <div id="tab1" class="tab-panel active">
-      <div class="grid">
-        <div class="card">
-          <div class="card-head">
-            <h2>Upload FM Images</h2>
-            <span id="fmUploadStatus" class="pill waiting">Waiting</span>
-          </div>
-          <div id="fmDropzone" class="dropzone">
+      <div class="fm3">
+        <div class="fm-col">
+          <div class="card"><div class="card-head"><h2>1. Upload Manifest</h2><span id="fmUploadStatus" class="pill waiting">Waiting</span></div>
+            <div id="fmDropzone" class="dropzone">
             <div class="upload-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/></svg></div>
-            <p style="font-weight:600;">Drop FM images here</p>
-            <button type="button" class="btn btn-secondary" id="fmPickBtn">Choose Images</button>
+            <p style="font-weight:600;">Drag &amp; drop FM images here</p>
+            <button type="button" class="btn btn-secondary" id="fmPickBtn">Browse Files</button>
             <input type="file" id="fmFileInput" accept="image/*" multiple hidden />
           </div>
-          <div class="row">
-            <label style="display:flex;align-items:center;gap:6px;">
-              <input type="checkbox" id="fmAutoExtract" checked />
-              <span>Auto-extract after upload</span>
-            </label>
-            <button type="button" class="btn btn-danger" id="fmClearBtn" style="margin-inline-start:auto;">Clear</button>
-            <span class="muted" id="fmCount">0 images</span>
-            <span id="fmDupInfo" class="muted" style="font-weight:700;"></span>
+            <label class="fm-switch"><span>Auto-extract after upload</span><input type="checkbox" id="fmAutoExtract" checked /></label>
+            <div class="row"><span class="muted" id="fmCount">0 images</span><span id="fmDupInfo" class="muted" style="font-weight:700;"></span></div>
+            <div id="fmThumbs" class="thumbs"></div>
           </div>
-          <div id="fmThumbs" class="thumbs"></div>
-          <div class="row">
-            <button type="button" class="btn btn-primary" style="flex:1;" id="fmExtractBtn">Extract FM Data</button>
-            <button type="button" class="btn btn-secondary" id="fmRetryFailedBtn" disabled>Retry Failed (0)</button>
+          <div class="card"><div class="card-head"><h2>Extraction Controls</h2></div>
+            <div class="fm-stack"><button type="button" class="btn btn-primary" id="fmExtractBtn">Extract FM Data</button>
+              <div class="fm-pair"><button type="button" class="btn btn-danger" id="fmClearBtn">Clear Files</button><button type="button" class="btn btn-secondary" id="fmRetryFailedBtn" disabled>Retry Failed (0)</button></div></div>
           </div>
         </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h2>Extracted FM Data</h2>
-            <span id="fmDashStatus" class="pill waiting">Waiting</span>
-          </div>
-          <div class="mini-kpis">
-            <div class="kpi"><div class="val" id="fmRowsCount">0</div><div class="lbl">Sellers</div></div>
-            <div class="kpi"><div class="val" id="fmSumCount">0</div><div class="lbl">FM Total</div></div>
-            <div class="kpi"><div class="val" id="fmRoutesCount">0</div><div class="lbl">Routes</div></div>
-          </div>
-          <div class="row" style="margin-top:0;margin-bottom:10px;">
-            <button type="button" class="btn btn-secondary" id="fmCopyBtn">Copy</button>
-            <button type="button" class="btn btn-secondary" id="toggleFmTextBtn">Show TSV</button>
-            <button type="button" class="btn btn-primary" id="goTab2Btn">Continue to Step 2</button>
-          </div>
+        <div class="card"><div class="card-head"><h2>2. Extracted Data Preview</h2><input type="search" id="fmSearch" placeholder="Search by seller, route..." /></div>
           <div class="mini-table-shell">
             <table>
-              <thead><tr><th>Seller Name</th><th>Route</th><th>Count</th></tr></thead>
-              <tbody id="fmTableBody"><tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr></tbody>
+              <thead><tr><th>Seller Name</th><th>Route</th><th>Shipment Count</th><th>Status</th></tr></thead>
+              <tbody id="fmTableBody"><tr><td colspan="4" class="muted" style="text-align:center;">Waiting for FM images...</td></tr></tbody>
             </table>
           </div>
           <div id="fmTextView" class="output-box"></div>
         </div>
+        <div class="fm-col">
+          <div class="card"><div class="card-head"><h2>3. Extraction Summary</h2><span id="fmDashStatus" class="pill waiting">Waiting</span></div>
+            <div class="fm-stack"><div class="kpi"><div class="lbl">Sellers</div><div class="val" id="fmRowsCount">0</div></div><div class="kpi"><div class="lbl">FM Total</div><div class="val" id="fmSumCount">0</div></div><div class="kpi"><div class="lbl">Routes</div><div class="val" id="fmRoutesCount">0</div></div></div>
+          </div>
+          <div class="card"><div class="card-head"><h2>Next Step &amp; Tools</h2></div>
+            <div class="fm-stack"><button type="button" class="btn btn-secondary" id="fmCopyBtn">Copy TSV Data</button><button type="button" class="btn btn-secondary" id="toggleFmTextBtn">Show TSV</button><button type="button" class="btn btn-primary" id="goTab2Btn">Continue to Step 2</button></div>
+          </div>
+        </div>
       </div>
     </div>
+    <script>
+      (() => {
+        const q = document.getElementById("fmSearch"), body = document.getElementById("fmTableBody");
+        const filter = () => { const v = q.value.trim().toLowerCase(); [...body.rows].forEach((r) => { r.hidden = !!v && !r.textContent.toLowerCase().includes(v); }); };
+        q.addEventListener("input", filter);
+        new MutationObserver(filter).observe(body, { childList: true });
+      })();
+    </script>
 
     <div id="tab2" class="tab-panel">
-      <div class="grid">
+      <div class="ad-top">
+        <div class="kpi"><div class="lbl">Courier Lines</div><div class="val" id="actCourierCount">0</div></div><div class="kpi"><div class="lbl">Returns Excluded</div><div class="val" id="actIgnoredReturns">0</div></div><div class="kpi"><div class="lbl">Actual Total</div><div class="val" id="actTotalQty">0</div></div>
+        <div class="ad-actions"><button type="button" class="btn btn-primary" id="runReconcileBtn">Smart Reconcile</button>
+          <button type="button" class="btn btn-secondary" onclick="document.querySelector('.tab-btn[data-tab=tab3]').click()">Continue to Step 3 →</button></div>
+      </div>
+      <div class="ad-mid">
         <div class="card">
-          <div class="card-head">
-            <h2>Actual Data Input</h2>
-            <span id="courierStatus" class="pill waiting">Waiting</span>
-          </div>
+          <div class="card-head"><h2>Upload Files &amp; Raw Data Inputs</h2><span id="courierStatus" class="pill waiting">Waiting</span></div>
           <div id="actDropzone" class="dropzone">
             <div class="upload-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/></svg></div>
             <p style="font-weight:600;">Drop CSV, TXT or sheet images here</p>
             <button type="button" class="btn btn-secondary" id="actPickBtn">Choose Files</button>
             <input type="file" id="actFileInput" accept=".csv,.tsv,.txt,image/*" multiple hidden />
           </div>
-          <div class="row" style="justify-content:space-between;margin-top:12px;">
-            <strong>Courier Messages</strong>
-            <span id="courierBoxBadge" class="pill waiting">Waiting</span>
-          </div>
-          <textarea id="courierArabicPaste"></textarea>
-          <div class="row" style="justify-content:space-between;margin-top:10px;">
-            <strong>Sheet Data</strong>
-            <span id="sheetBoxBadge" class="pill waiting">Waiting</span>
-          </div>
-          <textarea id="actualPaste"></textarea>
-          <div class="row">
-            <button type="button" class="btn btn-primary" id="parseActualBtn">Parse Actual Data</button>
-            <button type="button" class="btn btn-danger" id="actClearBtn">Clear</button>
-          </div>
+          <div class="ad-btns"><button type="button" class="btn btn-primary" id="parseActualBtn">Parse Actual Data</button><button type="button" class="btn btn-danger" id="actClearBtn">Clear Inputs</button></div>
           <div class="muted" id="actFilesInfo" style="margin-top:8px;"></div>
           <div id="actUnparsedBox" class="warn-box"></div>
         </div>
-
         <div class="card">
-          <div class="card-head">
-            <h2>Actual Data</h2>
-            <span id="actDashStatus" class="pill waiting">Waiting</span>
+          <div class="card-head"><h2>Manual Input Text Areas</h2></div>
+          <div class="ad-texts">
+            <div><div class="ad-label"><strong>Courier Messages</strong><span id="courierBoxBadge" class="pill waiting">Waiting</span></div><textarea id="courierArabicPaste" placeholder="Paste raw courier text messages here..."></textarea></div>
+            <div><div class="ad-label"><strong>Sheet Data</strong><span id="sheetBoxBadge" class="pill waiting">Waiting</span></div><textarea id="actualPaste" placeholder="Paste sheet or raw table data here..."></textarea></div>
           </div>
-          <div class="mini-kpis">
-            <div class="kpi"><div class="val" id="actCourierCount">0</div><div class="lbl">Courier Lines</div></div>
-            <div class="kpi"><div class="val" id="actIgnoredReturns">0</div><div class="lbl">Returns Excluded</div></div>
-            <div class="kpi"><div class="val" id="actTotalQty">0</div><div class="lbl">Actual Total</div></div>
-          </div>
-          <div id="actAuditSummary"></div>
-          <div class="mini-table-shell">
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Actual Data Preview</h2>
+          <div class="ad-label"><input type="search" id="actSearch" placeholder="Search by seller, route..." /><span class="badge">Exceptions: <span id="actExceptionsCount">0</span></span><span id="actDashStatus" class="pill waiting">Waiting</span></div></div>
+        <div id="actAuditSummary"></div>
+        <div class="mini-table-shell">
             <table>
               <thead><tr><th>Seller Name</th><th>Actual</th><th>Source</th><th>Matched FM Seller</th></tr></thead>
               <tbody id="actTableBody"><tr><td colspan="4" class="muted" style="text-align:center;">Waiting for data...</td></tr></tbody>
             </table>
           </div>
-          <details style="margin-top:14px;">
+        <details style="margin-top:14px;">
             <summary id="actAuditTitle" style="cursor:pointer;font-weight:700;font-size:12px;">Line Details (0)</summary>
             <div class="mini-table-shell" style="margin-top:10px;">
               <table>
@@ -497,22 +537,23 @@
               </table>
             </div>
           </details>
-          <div class="card-head" style="margin-top:16px;">
-            <h2>Exceptions</h2>
-            <span class="badge">Total: <span id="actExceptionsCount">0</span></span>
-          </div>
-          <div class="mini-table-shell">
+        <h2 class="ad-exc">Exceptions</h2>
+        <div class="mini-table-shell">
             <table>
               <thead><tr><th>Seller</th><th>Status</th><th>Source</th><th>Raw Line</th></tr></thead>
               <tbody id="actExceptionsBody"><tr><td colspan="4" class="muted" style="text-align:center;">No exceptions</td></tr></tbody>
             </table>
           </div>
-          <div class="row">
-            <button type="button" class="btn btn-primary" style="width:100%;" id="runReconcileBtn">Smart Reconcile</button>
-          </div>
-        </div>
       </div>
     </div>
+    <script>
+      (() => {
+        const q = document.getElementById("actSearch"), body = document.getElementById("actTableBody");
+        const filter = () => { const v = q.value.trim().toLowerCase(); [...body.rows].forEach((r) => { r.hidden = !!v && !r.textContent.toLowerCase().includes(v); }); };
+        q.addEventListener("input", filter);
+        new MutationObserver(filter).observe(body, { childList: true });
+      })();
+    </script>
 
     <div id="tab3" class="tab-panel">
       <div id="summaryStrip" class="summary-block" aria-label="Daily summary"></div>
@@ -1181,9 +1222,15 @@
       const ALLOWED_BY_SQUASH = new Map(ALLOWED_ROUTES.map((r) => [routeSquash(r), r]));
       const normalizeRoute = (r) => {
         const t = String(r ?? "").trim();
+        // warehouses whose line is known
+        if (/(paris|king\s*egypt)\s*warehouse/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
+        if (/(lc\s*waikiki.*|oscaar\s*)warehouse/i.test(t)) return "EG-Primary-VDO-PUS First October";
         if (!t || ROUTE_EXCLUDED_RE.test(t)) return t;
         const exact = ALLOWED_BY_SQUASH.get(routeSquash(t));
         if (exact) return exact;
+        if (/^(first\s*)?october$|^(6|٦)?\s*[أا]كتوبر$/i.test(t)) return "EG-Primary-VDO-PUS First October";
+        if (/faisal|فيصل/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
+        if (/maadi|معاد[يى]|tagamo|التجمع|تجمع/i.test(t)) return "EG-Primary-VDO-PUS Nasr City-El Maadi";
         if (/haram|الهرم|هرم/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
         if (/nasr|نصر/i.test(t)) return "EG-Primary-VDO-PUS Nasr City-El Maadi";
         if (/نزه|nozha|nozah|nuzha/i.test(t)) return DEFAULT_EXTRA_ROUTE;
@@ -1209,7 +1256,9 @@
           const local = new Map();
           (Array.isArray(list) ? list : []).forEach((item) => {
             const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
-            const route = normalizeRoute(String(item?.route ?? item?.zone ?? "").trim().slice(0, 60));
+            const rawRoute = String(item?.route ?? "").trim(), zone = String(item?.zone ?? "").trim();
+            // a warehouse name is not a line name: take the zone written in the data instead
+            const route = normalizeRoute((zone && (!rawRoute || /warehouse|vpu-own/i.test(rawRoute)) ? zone : rawRoute).slice(0, 60));
             const shipmentCount = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
             if (!sellerName && !shipmentCount) return;
             const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}||${shipmentCount}`;
@@ -1249,10 +1298,10 @@
                 .map((r) => {
                   sum += Number(r.shipmentCount || 0);
                   if (r.route) routes.add(r.route);
-                  return `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.route)}</td><td>${esc(r.shipmentCount)}</td></tr>`;
+                  return `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.route)}</td><td>${esc(r.shipmentCount)}</td><td><span class="chip chip-ok">Extracted</span></td></tr>`;
                 })
                 .join("")
-            : `<tr><td colspan="3" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>`;
+            : `<tr><td colspan="4" class="muted" style="text-align:center;">Waiting for FM images...</td></tr>`;
         }
         if ($("fmRowsCount")) $("fmRowsCount").textContent = String(fmRows.length);
         if ($("fmSumCount")) $("fmSumCount").textContent = String(sum);
@@ -1284,8 +1333,10 @@
           'Extract FM rows from EACH image in order. ' +
           'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
+          'If a row\'s route is a seller warehouse name (contains "VPU-Own" or "Warehouse"), find which line it belongs to using ANY information in the images: a zone / area / address / hub column, or a group heading above the row. Put that line in "zone", preferably as one of: ' + ALLOWED_ROUTES.join(' | ') + '. ' +
+          'If nothing in the images shows the line, leave "zone" empty. Do NOT guess it from the seller name. ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
-          'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
+          'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","zone":"","shipmentCount":0}]].';
 
         const worker = async () => {
         while (activeJob.queue.length) {
@@ -1337,6 +1388,27 @@
         }
         };
         await Promise.all([worker(), worker(), worker()]);
+        // second look: sellers that still have no line are searched for in the images again
+        try {
+          const isWh = (x) => /warehouse|vpu-own/i.test(String(x || ""));
+          const lineOf = (x) => { const v = normalizeRoute(String(x || "").trim()); return !isWh(v) && (ALLOWED_ROUTES.includes(v) || /^EG-/i.test(v)) ? v : ""; };
+          const items = [fmBaseRows, ...Object.values(fmRowsByFile)].flat().filter((it) => it && isWh(it.route) && !lineOf(it.zone));
+          for (let i = 0; i < fmFiles.length && items.some((it) => !lineOf(it.zone)); i += 3) {
+            const names = [...new Set(items.filter((it) => !lineOf(it.zone)).map((it) => String(it.sellerName ?? it.seller)))];
+            const parts = [{ text: "Find the rows of these sellers in the images: " + JSON.stringify(names) +
+              ". For each, read EVERY column of the row and any heading that groups it, and report which delivery line (zone / route / area) it belongs to. Allowed lines: " + ALLOWED_ROUTES.join(" | ") +
+              '. A warehouse name is not a line. Use "" if the images do not show it; never guess from the seller name. Return ONLY JSON array: [{"sellerName":"","zone":""}].' }];
+            for (const file of fmFiles.slice(i, i + 3)) parts.push({ inlineData: await readImageBase64(file) });
+            const found = await callGemini(parts);
+            (Array.isArray(found) ? found : []).forEach((f) => {
+              const line = lineOf(f?.zone);
+              if (line) items.forEach((it) => { if (normalizeSeller(it.sellerName ?? it.seller) === normalizeSeller(f.sellerName)) it.zone = line; });
+            });
+          }
+          if (items.length) rebuildFm();
+        } catch (e) {
+          showError("AI route check failed: " + (e?.message || e));
+        }
 
         failedIndices = Array.from(nextFailed);
         updateRetryBtn();
@@ -1899,7 +1971,7 @@
         const hubs = new Map(); // hub -> collected shipments
         c.forEach((r) => { const h = hubOf(r); hubs.set(h, (hubs.get(h) || 0) + num(r.actual)); });
         n.forEach((r) => { const h = hubOf(r); if (!hubs.has(h)) hubs.set(h, 0); });
-        const hubList = [...hubs.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        const hubList = [...hubs.entries()].filter(([h]) => !/warehouse|vpu-own/i.test(h) && h !== "Unassigned").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
         const top = hubList[0] || null;
         const low = hubList.length > 1 ? hubList[hubList.length - 1] : null;
         const zones = new Map(); // zone -> distinct sellers collected
@@ -1948,7 +2020,7 @@
           `<div class="sum-tile"><div class="sum-body"><div class="sum-label">${esc(mRatio.label)}</div>` +
           `<div class="ratio-row">${donut}<div><div class="ratio-val">${esc(mRatio.value)}</div><div class="sum-sub">${esc(mRatio.sub)} sellers</div></div></div></div></div>`;
         const sold = dash1Rows, miss = dash2Rows;
-        const hubRows = `<div class="rank-list">` + S.hubs.map(([h, shp], i) => {
+        const hubRows = `<div class="rank-list">` + S.hubs.slice(0, 5).map(([h, shp], i) => {
           const got = sold.filter((r) => hubOf(r) === h), no = miss.filter((r) => hubOf(r) === h);
           const total = got.length + no.length;
           const p = total ? Math.round((got.length / total) * 100) : 0;
@@ -2077,7 +2149,7 @@
           else if (!routeSet.has(cur)) opts = `<option value="${esc(cur)}" selected>${esc(cur)}</option>` + opts;
           else opts = pick(opts, cur);
           const changed = r.routeOrig !== undefined && r.route !== r.routeOrig;
-          return `<td><div class="cell-edit"><select style="${d === 2 ? tint(reasonNorm(r.reason) || reasonNorm(r.notCollectedReason)) : ""}" class="cell-select route-select${changed ? " changed" : ""}" data-d="${d}" data-i="${i}" name="route-${d}-${i}" autocomplete="off" aria-label="Route">${opts}</select>` +
+          return `<td><div class="cell-edit"><select data-wh="${/warehouse|vpu-own/i.test(String(r.route)) ? 1 : 0}" style="${d === 2 ? tint(reasonNorm(r.reason) || reasonNorm(r.notCollectedReason)) : ""}" class="cell-select route-select${changed ? " changed" : ""}" data-d="${d}" data-i="${i}" name="route-${d}-${i}" autocomplete="off" aria-label="Route">${opts}</select>` +
             (changed ? `<button type="button" class="cell-reset" data-d="${d}" data-i="${i}" title="Reset to original route" aria-label="Reset route">↺</button>` : "") + "</div></td>";
         };
         const reasonCell = (val, f, i) => {
