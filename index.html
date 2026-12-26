@@ -4358,7 +4358,8 @@
       return tr;
     })));
   };
-  const mailQuery = (mu) => mu.split("_").pop();
+  // Gmail indexes "Station_1798275050371" as one word, so the digits alone find nothing
+  const mailQuery = (mu) => (mu.match(/[^-_ ]+_\d+$/) || [mu])[0];
   const steps = {}, mail = {}, idBox = el("vdoGmailId"), say = (t) => { const box = el("vdoMailStatus"); box.textContent = t; box.hidden = !/error|ended|failed|blocked|first|closed|not loaded|no mus/i.test(t); el("gmailPinStatus").textContent = t; };
   idBox.value = localStorage.getItem("vdoGmailClientId") || "";
   // a pasted ID often carries a trailing "/" or spaces, which Google rejects
@@ -4417,7 +4418,12 @@
   };
   const handoverMail = async (mu) => {
     const station = (results.find((r) => r.mus.includes(mu)) || {}).station || "";
-    const found = (await gmail("?maxResults=50&q=" + encodeURIComponent(mailQuery(mu)))).messages || [];
+    let found = [];
+    // try the searchable forms before saying there is no mail
+    for (const q of [mailQuery(mu), mu, mu.split("_").pop()]) {
+      found = (await gmail("?maxResults=50&q=" + encodeURIComponent('"' + q + '"'))).messages || [];
+      if (found.length) break;
+    }
     let other = false;
     for (const m of found) {
       const full = await gmail("/" + m.id + "?format=metadata&metadataHeaders=Subject");
