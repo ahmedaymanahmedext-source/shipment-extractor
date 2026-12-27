@@ -3103,7 +3103,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.3
+// @version      5.9
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3120,7 +3120,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.3';
+  const VER = '5.9';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -3688,17 +3688,17 @@
       if (!isRecv && muVisibleOnPage(mu)) { out.user = 'Already in Linehaul'; return out; }
       let d = barcodeDlg();
       for (let a = 0; a < 2 && !d; a++) {
-        const kb = findKbLh();
+        const kb = document.getElementById('manual-input-action') || findKbLh();
         if (!kb) throw new Error('keyboard button not found (use "Pick keyboard button" on this page)');
         safeClick(kb);
-        d = await waitFor(() => barcodeDlg(), 3500);
+        d = await waitFor(() => barcodeDlg() || opBarcodeBox(), 15000);
       }
       if (!d) throw new Error('Type a Barcode dialog did not open');
       const prevToast = readToast();
       d.inp.focus();
       setNative(d.inp, mu);
       await sleep(150);
-      const enabled = await waitFor(() => !d.submit.disabled, 1500);
+      const enabled = d.submit && await waitFor(() => !d.submit.disabled, 1500);
       if (enabled) d.submit.click(); else pressEnter(d.inp);
       await sleep(500);
       const gotResp = await waitFor(() => {
@@ -4052,7 +4052,7 @@
     await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
     await vCalm(); await sleep(1500); await vCalm();
     const esc = station.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return [...new Set(document.body.innerText.match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
+    return [...new Set(vPage().match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
   }
   const vSave = j => localStorage.setItem(VJ, JSON.stringify(j));
   async function vRun(job) {
@@ -4117,7 +4117,9 @@
   const vIdle = async () => { await sleep(700); if (!(await waitFor(() => !vBusy(), 90000))) throw new Error('page is still loading'); };
   const vBtn = re => vAll('button,[role=button],[role=tab],a').find(e => re.test(vTxt(e).trim()));
   const vNeedIt = async (fn, what) => { const x = await waitFor(fn, 30000); if (!x) throw new Error(what + ' not found'); return x; };
-  const vPage = () => document.body.innerText;
+  // HMT's text only: the helper's own log also names the MU, which made it look "already there"
+  const vPage = () => { const d = panel.style.display; panel.style.display = 'none'; const t = document.body.innerText; panel.style.display = d; return t; };
+  const vSel = () => { const m = vPage().match(/(\d+)\s*selected/i); return m ? +m[1] : null; };
   function vMuRow(mu) {
     const leaf = vAll('span,div,p,a,td').filter(e => !e.children.length).find(e => vTxt(e).trim().split(/\s+\(/)[0] === mu);
     let box = leaf;
@@ -4147,12 +4149,20 @@
     await vIdle();
     const row = await vNeedIt(() => vMuRow(mu), 'MU row with a Draft/Ready mark');
     if (row.state === 'Ready') return 'Ready';
-    if (!/\b0 selected\b/i.test(vPage())) throw new Error('something is already selected - clear the selection');
+    // something left ticked: untick it (selection only), then carry on
+    const none = () => vSel() === 0;
+    for (let n = 0; n < 2 && !none(); n++) {
+      const ticked = new Set(document.querySelectorAll('input[type=checkbox]:checked,[role=checkbox][aria-checked="true"],mat-checkbox.mat-mdc-checkbox-checked input,mat-checkbox.mat-checkbox-checked input'));
+      ticked.forEach(c => { if (!panel.contains(c) && !c.closest('mat-slide-toggle') && c.getAttribute('role') !== 'switch') c.click(); });
+      await waitFor(none, 8000);
+      await vIdle();
+    }
+    if (!none()) throw new Error('something is already selected and could not be unticked');
     if (!job.live) return 'TEST: would press Ready';
     vPress(row.check.querySelector('input') || row.check);
-    if (!(await waitFor(() => /\b1 selected\b/i.test(vPage()), 10000))) throw new Error('the box was not ticked');
+    if (!(await waitFor(() => vSel() === 1, 10000))) throw new Error('the box was not ticked');
     const btn = await vNeedIt(() => vBtn(/^(check|done)?\s*ready$/i), 'Ready button');
-    if (!/\b1 selected\b/i.test(vPage())) throw new Error('more than one MU is selected');
+    if (!vSel() === 1) throw new Error('more than one MU is selected');
     vPress(btn);
     await vIdle();
     if (!(await waitFor(() => (vMuRow(mu) || {}).state === 'Ready', 60000))) throw new Error('pressed Ready but the MU does not show Ready');
@@ -4171,19 +4181,18 @@
     if (!(add.checked || add.getAttribute('aria-checked') === 'true')) throw new Error('ADD MODE is off');
   }
   const vReverse = (job, mu) => vStep(job, mu, 'Line haul', async () => {
+    vSay('   helper ' + VER + ': adding to line haul');
     if (!/linehauls\/\d+/.test(location.hash) || !vBtn(/^reverse movable units$/i)) await vOpenReverse();
-    if (vPage().includes(mu) && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
-    const key = await vNeedIt(() => vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
+    // in the list = an element that is exactly this MU, and HMT is not saying the list is empty
+    const inList = () => !/no reverse movable units scanned/i.test(vPage()) && vAll('span,div,p,a,td').some(e => !e.children.length && vTxt(e).split(/\s*\(/)[0] === mu);
+    if (inList() && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
     if (!job.live) return 'TEST: would add to reverse';
-    vPress(key);
-    const box = await vNeedIt(() => vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vAll('input').pop(), 'barcode box');
-    box.focus(); setNative(box, mu);
-    const submit = await vNeedIt(() => vAll('button').find(b => /^submit$/i.test(vTxt(b).trim()) && !b.disabled), 'SUBMIT button');
-    if (box.value !== mu) throw new Error('barcode text is different');
-    vPress(submit);
-    await vIdle();
+    // same routine as the Start Add Linehaul button: opens the barcode box, types the MU, submits
+    const r = await processLhOne(mu, 'lh');
+    vSay('   add: ' + (r.user || 'failed') + (r.note ? ' - ' + r.note : ''));
+    if (!r.user) throw new Error(r.note || 'could not add the MU');
     const close = vBtn(/^close$/i); if (close) vPress(close);
-    if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vPage().includes(mu), 30000))) throw new Error('submitted but the MU is not in the list');
+    if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && inList(), 30000))) throw new Error('submitted but the MU is not in the list');
     return 'Done';
   });
   async function vAfterMail(job, res) {
@@ -4475,7 +4484,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.3 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.9 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
