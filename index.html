@@ -1504,6 +1504,8 @@
         "Sellers_Hub": ["Sellers_Hub", "Sellers Hub", "Seller Hub", "Sailer", "سيلرز هب", "سيلر هب"],
         "Al-Ittihad Store": ["Al-Ittihad Store", "Al_Ittihad", "Al Ittihad", "الاتحاد"],
         "MegaVolt": ["MegaVolt", "Mega volt", "Mega_volt", "ميجا فولت"],
+        "Cairo Mega Store": ["Cairo Mega Store", "Cairo Mega", "Mega Store", "Mega", "كايرو ميجا ستور", "كايرو ميجا", "القاهرة ميجا ستور", "ميجا ستور", "ميجا"],
+        "Wafa Gega": ["Wafa Gega", "Wafa GegaStore", "Wafa Gega Store", "WafaGegaStore", "وفا جيجا", "وفا جيجا ستور"],
         Agyad: ["Agyad", "أجياد", "اجياد"],
         Alsafeer: ["Alsafeer", "Al Safeer", "السفير"],
         Alsalam: ["Alsalam", "Al Salam", "السلام"],
@@ -1604,6 +1606,8 @@
 
       function normalizeSeller(name) {
         const base = baseKey(name);
+        // These are fixed by SELLER_ALIASES, so an older learned link must not override them
+        if (base === "cairo mega store" || base === "wafa gega") return base;
         return aiAliases[base] || base;
       }
 
