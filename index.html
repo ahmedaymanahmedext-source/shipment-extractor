@@ -916,7 +916,7 @@
           localStorage.removeItem(REASON_OVR_KEY);
           rowRouteOverrides = {};
           reasonOverrides = {};
-          localStorage.removeItem("shipment_extractor_ai_aliases_v1");
+          localStorage.removeItem("shipment_extractor_ai_aliases_v2");
           aiAliases = {};
           localStorage.removeItem("shipment_extractor_route_overrides_v1");
           routeOverrides = {};
@@ -1501,6 +1501,9 @@
 
       // Canonical seller name -> accepted Arabic/English spellings.
       const SELLER_ALIASES = {
+        "Sellers_Hub": ["Sellers_Hub", "Sellers Hub", "Seller Hub", "Sailer", "سيلرز هب", "سيلر هب"],
+        "Al-Ittihad Store": ["Al-Ittihad Store", "Al_Ittihad", "Al Ittihad", "الاتحاد"],
+        "MegaVolt": ["MegaVolt", "Mega volt", "Mega_volt", "ميجا فولت"],
         Agyad: ["Agyad", "أجياد", "اجياد"],
         Alsafeer: ["Alsafeer", "Al Safeer", "السفير"],
         Alsalam: ["Alsalam", "Al Salam", "السلام"],
@@ -1513,7 +1516,7 @@
       };
 
       // AI-learned aliases: cleaned name -> cleaned canonical name (persisted)
-      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v1";
+      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v2";
       let aiAliases = {};
       try { aiAliases = JSON.parse(localStorage.getItem(AI_ALIAS_KEY) || "{}") || {}; } catch { aiAliases = {}; }
 
@@ -2354,7 +2357,7 @@
              .replace(/x/g, "ks").replace(/[aeiouyw\s]/g, "").replace(/(.)\1+/g, "$1");
         return t;
       }
-      const wordSks = (name) => String(name ?? "").split(/\s+/).map((w) => skeleton(w)).filter((w) => w.length >= 1);
+      const wordSks = (name) => coreTokens(name).map((w) => skeleton(w)).filter((w) => w.length >= 1);
       function lev(a, b) {
         const m = a.length, n = b.length;
         if (!m) return n;
@@ -2427,12 +2430,16 @@
 
       async function aiLinkSellers(u) {
         const known = Object.values(SELLER_ALIASES).map((x) => x.join(" / "));
-        const A = u.fm.map((n, i) => `${i}: ${n}`).join("\n");
-        const B = u.act.map((n, i) => `${i}: ${n}`).join("\n");
+        const A = u.fm.map((n, i) => {
+          const rows = fmRows.filter((r) => r.sellerName === n);
+          return `${i}: ${n} (sent: ${rows.reduce((t, r) => t + (Number(r.shipmentCount) || 0), 0)}, route: ${rows[0]?.route || "?"})`;
+        }).join("\n");
+        const B = u.act.map((n, i) => `${i}: ${n} (received: ${actualRows.filter((r) => r.sellerName === n).reduce((t, r) => t + (Number(r.actual) || 0), 0)})`).join("\n");
         const prompt =
           "You match merchant/seller names for an Egyptian e-commerce logistics company.\n" +
           "List A = seller names from FM images (usually Arabic).\nList B = seller names from the actual received data / courier messages / sheet (usually English or Arabic).\n" +
           "The same business is often written differently: Arabic vs English, transliteration (e.g. 'كيتشن هوم' = 'Kitchen Home', 'اجياد' = 'Agyad'), spelling, spacing, brand vs branch.\n" +
+          "Names in B are often typed by ear or misspelled, and may be only one word of the name in A. Use the counts as extra evidence (similar counts support a match), never as the only reason.\n" +
           "For EVERY item in B, find the item in A that is the same business. Be generous with transliterations and translations, but do not match unrelated businesses.\n" +
           "Known brand spellings (same business per line): " + JSON.stringify(known) + "\n\n" +
           "List A:\n" + A + "\n\nList B:\n" + B + "\n\n" +
