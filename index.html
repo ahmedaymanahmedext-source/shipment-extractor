@@ -444,7 +444,7 @@
       <header class="header">
         <div class="header-main">
           <h1>Shipment Extractor &amp; Reconciler</h1>
-          <span class="badge model-badge">Model: gemini-3.8-flash • One image per request</span>
+          <span class="badge model-badge">Model: gemini-3.8-flash • Up to 10 images per request</span>
         </div>
         <label class="date-box"><span>Report date</span><input type="date" id="reportDate" /></label>
       </header>
@@ -673,6 +673,12 @@
             <button type="button" class="btn btn-danger" id="clearKeyBtn">Clear Key</button>
           </div>
           </form>
+          <div class="key-field" style="margin-top:12px">
+            <input type="password" id="ocrKeyInput" placeholder="OCR.space API key (اختياري)" autocomplete="off" data-lpignore="true" />
+          </div>
+          <div class="key-field" style="margin-top:12px">
+            <input type="password" id="openaiKeyInput" placeholder="OpenRouter API key - sk-or-... (احتياطي مجاني)" autocomplete="off" data-lpignore="true" />
+          </div>
         </div>
         <div class="card">
           <div class="card-head">
@@ -711,7 +717,7 @@
       const STATE_KEY = "shipment_extractor_saved_state_v1";
       const MODEL = "gemini-3.8-flash";
       const FALLBACK_MODEL = "gemini-3.5-flash-lite"; // text only (translate / link), when the daily quota ends
-      const BATCH_SIZE = 1;
+      const BATCH_SIZE = 10; // all images go in one request to save the daily quota
       const MAX_DIM = 2000;
       const QUALITY = 0.95;
       const EXC_LABEL = { "إجازة": "On Leave", "مش جاهز": "Not Ready", "مرتجع": "Return", "تأجيل": "Postponed", "تسليم": "Delivery" };
@@ -1121,7 +1127,7 @@
           for (const file of validImgs) {
             parts.push({ inlineData: await readImageBase64(file) });
           }
-          const parsed = await callGeminiChecked(parts);
+          const parsed = await callGemini(parts);
           const lines = (Array.isArray(parsed) ? parsed : [])
             .map((r) => {
               const name = String(r?.sellerName ?? r?.seller ?? "").trim();
@@ -1163,7 +1169,7 @@
         }
       });
 
-      function readImageBase64(file) {
+      function readImageBase64(file, zoom = false) {
         return new Promise((resolve, reject) => {
           const url = safeCreateObjectUrl(file);
           if (!url) return reject(new Error("Invalid image file (not a Blob/File)"));
@@ -1172,7 +1178,7 @@
             URL.revokeObjectURL(url);
             // thin table strips have tiny text: enlarge them instead of only ever shrinking
             const side = Math.max(img.width || 1, img.height || 1);
-            const ratio = img.height < 400 ? Math.min(2, 3200 / side) : Math.min(1, MAX_DIM / side);
+            const ratio = zoom ? Math.min(3, 3200 / side) : img.height < 400 ? Math.min(3, 3200 / side) : side < 1600 ? Math.min(2.5, MAX_DIM / side) : Math.min(1, MAX_DIM / side);
             const canvas = document.createElement("canvas");
             canvas.width = Math.max(1, Math.round((img.width || 1) * ratio));
             canvas.height = Math.max(1, Math.round((img.height || 1) * ratio));
@@ -1209,15 +1215,6 @@
         if (x && typeof x === "object") return "{" + Object.keys(x).sort().map((k) => k + ":" + canon(x[k])).join(",") + "}";
         return String(x).trim().toLowerCase();
       };
-      async function callGeminiChecked(parts) {
-        const [a, b] = await Promise.all([callGemini(parts), callGemini(parts)]);
-        if (canon(a) === canon(b)) return a;
-        const c = await callGemini([...parts, { text: "Two readings of these images disagree.\nReading 1: " + JSON.stringify(a) + "\nReading 2: " + JSON.stringify(b) +
-          "\nRe-read every image row by row and check each name and number. Return ONLY the correct JSON in the same format." }]);
-        if (canon(c) !== canon(a) && canon(c) !== canon(b)) alert("تنبيه: الـ AI قرا الصورة 3 مرات وطلع 3 نتايج مختلفة. لازم تراجع أسامي وأعداد الصور دي بإيدك.");
-        return c;
-      }
-
       // free tier: 5 requests per minute, so calls wait for a free slot instead of failing
       let sentAt = [], freeTier = false; // slow down only after Google says this key is on the free tier
       async function geminiSlot() {
@@ -1230,14 +1227,47 @@
         }
       }
 
+      // automatic switch: main Gemini -> Gemini lite -> free OpenRouter model, for images and text
+      const OPENAI_MODEL = "openrouter/free"; // free router: picks a free model that can read images
+      const OPENAI_KEY = "shipment_extractor_openrouter_key_v1";
+      const openaiInput = $("openaiKeyInput");
+      if (openaiInput) {
+        openaiInput.value = localStorage.getItem(OPENAI_KEY) || "";
+        openaiInput.oninput = () => localStorage.setItem(OPENAI_KEY, openaiInput.value.trim());
+      }
+      const resting = {}; // a model whose daily quota ended is skipped for 30 minutes, so no time is wasted
+
       async function callGemini(parts) {
-        try {
-          return await callGeminiModel(MODEL, parts);
-        } catch (e) {
-          // images stay on the main model so reading accuracy does not change
-          if (!/per.?day/i.test(e?.message || "") || parts.some((x) => !x.text)) throw e;
-          return await callGeminiModel(FALLBACK_MODEL, parts);
+        const openaiKey = (openaiInput?.value || "").trim();
+        const chain = [MODEL, FALLBACK_MODEL].filter((m) => !(resting[m] > Date.now()));
+        let lastErr = new Error("Gemini daily quota ended. Add an OpenRouter key to continue.");
+        for (const model of chain) {
+          try {
+            return await callGeminiModel(model, parts);
+          } catch (e) {
+            lastErr = e;
+            if (/per.?day/i.test(e.message || "")) resting[model] = Date.now() + 30 * 60000;
+            else if (!/quota|rate.?limit|overloaded|high demand|unavailable|HTTP (429|5\d\d)/i.test(e.message || "")) break;
+            showNote("Gemini خلص أو مشغول… بينقل لوحده على الاحتياطي.");
+          }
         }
+        if (!openaiKey) throw lastErr;
+        showNote("شغال دلوقتي على الاحتياطي المجاني (OpenRouter)…");
+        return await callOpenAI(openaiKey, parts);
+      }
+
+      async function callOpenAI(key, parts) {
+        const content = parts.map((p) => p.text
+          ? { type: "text", text: p.text }
+          : { type: "image_url", image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}`, detail: "high" } });
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          body: JSON.stringify({ model: OPENAI_MODEL, messages: [{ role: "user", content }] })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error("OpenRouter: " + (data?.error?.message || `HTTP ${res.status}`));
+        return parseJsonLoose(data?.choices?.[0]?.message?.content);
       }
 
       async function callGeminiModel(model, parts) {
@@ -1421,6 +1451,73 @@
         if ($("fmTextView")) $("fmTextView").textContent = fmToTsv();
       }
 
+      // ===== OCR.space first pass: accepted only when every row parses and the sum matches the printed total =====
+      const OCR_KEY = "shipment_extractor_ocr_key_v1";
+      const ocrInput = $("ocrKeyInput");
+      if (ocrInput) {
+        ocrInput.value = localStorage.getItem(OCR_KEY) || "";
+        ocrInput.oninput = () => localStorage.setItem(OCR_KEY, ocrInput.value.trim());
+      }
+      const getOcrKey = () => (ocrInput?.value || "").trim();
+
+      async function ocrImage(file) {
+        let img = await readImageBase64(file);
+        let url = `data:${img.mimeType};base64,${img.data}`;
+        if (img.data.length * 0.75 > 1000000) { // free plan limit is 1 MB
+          const bmp = await createImageBitmap(file);
+          for (let k = Math.min(1, 2400 / bmp.width); ; k *= 0.85) {
+            const c = document.createElement("canvas");
+            c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+            const g = c.getContext("2d");
+            g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+            g.drawImage(bmp, 0, 0, c.width, c.height);
+            url = c.toDataURL("image/jpeg", 0.85);
+            if ((url.length - 23) * 0.75 <= 1000000) break;
+          }
+        }
+        const form = new FormData();
+        form.append("base64Image", url);
+        form.append("language", "auto");
+        form.append("OCREngine", "3");
+        form.append("isTable", "true");
+        const stop = new AbortController();
+        const timer = setTimeout(() => stop.abort(), 20000);
+        try {
+          const res = await fetch("https://api.ocr.space/parse/image", { method: "POST", headers: { apikey: getOcrKey() }, body: form, signal: stop.signal });
+          const data = await res.json();
+          if (!res.ok || data.IsErroredOnProcessing) throw new Error("OCR failed");
+          return (data.ParsedResults || []).map((r) => r.ParsedText || "").join("\n");
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      // returns rows, or null when anything is doubtful (the image then goes to Gemini)
+      function parseOcrTable(text) {
+        const lines = String(text).split(/\r?\n/).map((l) => l.replace(/\t+$/, "")).filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
+        const head = lines.findIndex((c) => c.some((x) => /client name|seller name/i.test(x)));
+        if (head < 0) return null;
+        const h = lines[head];
+        const nameAt = h.findIndex((x) => /client name|seller name/i.test(x));
+        const countAt = h.findIndex((x) => /count|shipments?/i.test(x));
+        const hubAt = h.findIndex((x) => /^hub/i.test(x));
+        const lhAt = h.findIndex((x) => /^(lh|route)$/i.test(x));
+        if (countAt < 0 || (lhAt < 0 && hubAt < 0)) return null;
+        const rows = [];
+        for (const cells of lines.slice(head + 1)) {
+          const last = cells[cells.length - 1];
+          if (cells.some((x) => /^(grand )?total$/i.test(x))) {
+            const sum = rows.reduce((t, r) => t + r.shipmentCount, 0);
+            return rows.length && /^\d+$/.test(last) && Number(last) === sum ? rows : null;
+          }
+          if (cells.length !== h.length || cells.some((x) => !x) || !/^\d+$/.test(cells[countAt])) return null;
+          const route = normalizeRoute(cells[lhAt >= 0 ? lhAt : hubAt]);
+          if (!/^EG-(Primary|Secondary)/i.test(route) || /warehouse|vpu-own/i.test(route)) return null;
+          rows.push({ sellerName: cells[nameAt], hub: hubAt >= 0 ? cells[hubAt] : "", route, shipmentCount: Number(cells[countAt]) });
+        }
+        return null; // no printed total, nothing to check against
+      }
+
       async function extractIndices(indices) {
         const inRange = (indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < fmFiles.length);
         if (!inRange.length) return showError("No valid images to extract (re-upload after a refresh).");
@@ -1451,7 +1548,27 @@
           'If nothing in the images shows the line, leave "zone" empty. Do NOT guess it from the seller name. ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
           'If there is a "Seller Arabic" column, copy its value for the row into "sellerArabic" and take "sellerName" from the "Client name" column. If there is an "LH" column, it is the line: use it as "route", never the warehouse in the "Hub" column. Copy the "Hub" cell into "hub" (empty if there is no such column). ' +
+          'If a row is blurry or you are not certain of its name or number, add "unsure":true to it. If a row may be hidden, cut off or unreadable, add "unsure":true to the last row of that image. If the image shows a printed total of the counts, add it as "imageTotal" on the first row of that image. ' +
           'Return ONLY JSON array of arrays: [[{"sellerName":"","sellerArabic":"","hub":"","route":"","zone":"","shipmentCount":0}]].';
+
+        let ocrOk = 0;
+        if (getOcrKey()) {
+          showNote("بيقرا الصور بـ OCR.space…");
+          await Promise.all(validIndices.map(async (idx) => {
+            try {
+              const rows = parseOcrTable(await ocrImage(fmFiles[idx]));
+              if (!rows) return;
+              fmRowsByFile[idx] = rows;
+              nextFailed.delete(idx);
+              queuedFm.delete(idx);
+              activeJob.queue.splice(activeJob.queue.indexOf(idx), 1);
+              activeJob.done++;
+              ocrOk++;
+            } catch {} // stays in the queue for Gemini
+          }));
+          rebuildFm();
+          if (activeJob.queue.length) showNote(`OCR خلص ${ocrOk} صورة. ${activeJob.queue.length} رايحة لـ Gemini…`);
+        }
 
         const worker = async () => {
         while (activeJob.queue.length) {
@@ -1460,8 +1577,8 @@
           const valid = [];
           for (const idx of batch) {
             try {
-              const img = await readImageBase64(fmFiles[idx]);
-              parts.push({ inlineData: img });
+              const img = await readImageBase64(fmFiles[idx], !!getOcrKey());
+              parts.push({ text: `Image ${valid.length + 1}:` }, { inlineData: img });
               valid.push(idx);
             } catch (e) {
               nextFailed.add(idx);
@@ -1470,6 +1587,7 @@
             }
           }
           if (!valid.length) { batch.forEach((i) => queuedFm.delete(i)); continue; }
+          parts.push({ text: `There are ${valid.length} image(s). Return exactly ${valid.length} inner array(s), one per image, in the same order.` });
           try {
             const parsed = await callGemini(parts);
             if (Array.isArray(parsed) && parsed.length === valid.length && Array.isArray(parsed[0])) {
@@ -1483,28 +1601,6 @@
             } else {
               valid.forEach((idx) => nextFailed.add(idx));
               activeJob.errors.push("Unrecognized Gemini response format.");
-            }
-            // automatic second look: ask only for the rows the first reading left out
-            if (valid.length === 1 && Array.isArray(fmRowsByFile[valid[0]])) {
-              const rows = fmRowsByFile[valid[0]];
-              try {
-                // up to 2 review rounds; stops early once a round changes nothing
-                for (let round = 0; round < 2; round++) {
-                const before = JSON.stringify(rows);
-                const more = await callGemini([...parts, { text: "These sellers were already extracted from the image: " + JSON.stringify(rows.map((r) => r?.sellerName)) +
-                  ". Look at the image again, row by row from top to bottom and including any message text. Return ONLY a flat JSON array, with the same fields, of the rows that are MISSING from that list, plus any listed row whose shipmentCount differs from the image (extracted counts: " + JSON.stringify(rows.map((r) => r?.shipmentCount)) + "). Return [] if all is correct." }]);
-                const have = new Set(rows.map((r) => normalizeSeller(r?.sellerName)));
-                (Array.isArray(more) ? more.flat() : []).forEach((r) => {
-                  const k = normalizeSeller(r?.sellerName);
-                  if (k && !have.has(k)) { have.add(k); rows.push(r); return; }
-                  const same = rows.filter((x) => normalizeSeller(x?.sellerName) === k);
-                  if (same.length === 1 && Number(r?.shipmentCount) > 0) same[0].shipmentCount = Number(r.shipmentCount);
-                });
-                if (JSON.stringify(rows) === before && rows.length) break;
-                }
-              } catch (e) {
-                activeJob.errors.push(`${fmFiles[valid[0]]?.name || valid[0]}: missing-row check failed, review this image.`);
-              }
             }
             valid.forEach((idx) => {
               if (Array.isArray(fmRowsByFile[idx]) && !fmRowsByFile[idx].length) {
@@ -1524,18 +1620,53 @@
           }
         }
         };
-        await Promise.all([worker(), worker(), worker()]);
+        await worker();
+        // one review only, in a single request, for the images that need it (results are already on screen)
+        const doubtful = validIndices.filter((i) => {
+          const rows = fmRowsByFile[i];
+          if (!Array.isArray(rows) || !rows.length) return false;
+          const total = Number(rows[0]?.imageTotal) || 0;
+          const sum = rows.reduce((t, r) => t + (Number(r?.shipmentCount) || 0), 0);
+          return rows.some((r) => r?.unsure === true) || (total > 0 && total !== sum);
+        }).slice(0, BATCH_SIZE);
+        if (doubtful.length) {
+          try {
+            showNote(`النتيجة ظهرت. بيراجع ${doubtful.length} صورة مش واضحة…`);
+            const parts = [{ text: prompt }];
+            for (const i of doubtful) {
+              parts.push({ text: "First reading of the next image, which may have wrong or missing rows: " + JSON.stringify(fmRowsByFile[i]) }, { inlineData: await readImageBase64(fmFiles[i], true) });
+            }
+            parts.push({ text: `Look carefully at these ${doubtful.length} enlarged image(s) again, row by row. Return exactly ${doubtful.length} inner array(s) with ALL rows of each image, in the same order.` });
+            let again = await callGemini(parts);
+            if (doubtful.length === 1 && Array.isArray(again) && !Array.isArray(again[0])) again = [again];
+            if (!Array.isArray(again) || again.length !== doubtful.length) throw new Error("bad format");
+            doubtful.forEach((i, k) => {
+              // never replace a reading with a shorter one
+              if (Array.isArray(again[k]) && again[k].length >= fmRowsByFile[i].length) fmRowsByFile[i] = again[k];
+              else activeJob.errors.push(`${fmFiles[i]?.name || i}: review returned fewer rows, check this image.`);
+            });
+            rebuildFm();
+          } catch (e) {
+            activeJob.errors.push("المراجعة ماتمتش، راجع الصور المش واضحة بإيدك: " + (e?.message || e));
+          }
+        }
+        validIndices.forEach((i) => {
+          const rows = fmRowsByFile[i];
+          const total = Number(rows?.[0]?.imageTotal) || 0;
+          const sum = (rows || []).reduce((t, r) => t + (Number(r?.shipmentCount) || 0), 0);
+          if (total && total !== sum) activeJob.errors.push(`${fmFiles[i]?.name || i}: المجموع ${sum} مش مطابق للإجمالي ${total}.`);
+        });
         // second look: sellers that still have no line are searched for in the images again
         try {
           const isWh = (x) => /warehouse|vpu-own/i.test(String(x || ""));
           const lineOf = (x) => { const v = normalizeRoute(String(x || "").trim()); return !isWh(v) && (ALLOWED_ROUTES.includes(v) || /^EG-/i.test(v)) ? v : ""; };
           const items = [fmBaseRows, ...Object.values(fmRowsByFile)].flat().filter((it) => it && isWh(it.route) && !lineOf(it.zone));
-          for (let i = 0; i < fmFiles.length && items.some((it) => !lineOf(it.zone)); i += 3) {
+          for (let i = 0; i < fmFiles.length && items.some((it) => !lineOf(it.zone)); i += BATCH_SIZE) {
             const names = [...new Set(items.filter((it) => !lineOf(it.zone)).map((it) => String(it.sellerName ?? it.seller)))];
             const parts = [{ text: "Find the rows of these sellers in the images: " + JSON.stringify(names) +
               ". For each, read EVERY column of the row and any heading that groups it, and report which delivery line (zone / route / area) it belongs to. Allowed lines: " + ALLOWED_ROUTES.join(" | ") +
               '. A warehouse name is not a line. Use "" if the images do not show it; never guess from the seller name. Return ONLY JSON array: [{"sellerName":"","zone":""}].' }];
-            for (const file of fmFiles.slice(i, i + 3)) parts.push({ inlineData: await readImageBase64(file) });
+            for (const file of fmFiles.slice(i, i + BATCH_SIZE)) parts.push({ inlineData: await readImageBase64(file) });
             const found = await callGemini(parts);
             (Array.isArray(found) ? found : []).forEach((f) => {
               const line = lineOf(f?.zone);
@@ -1556,7 +1687,7 @@
         if ($("fmExtractBtn")) $("fmExtractBtn").disabled = false;
         setPill("fmUploadStatus", activeJob.errors.length ? "error" : "done", activeJob.errors.length ? "Failed" : "Done");
         setPill("fmDashStatus", fmRows.length ? "done" : "error", fmRows.length ? "Done" : "Error");
-        activeJob.errors.length ? showError(activeJob.errors.join("\n")) : showNote(`Extracted ${fmRows.length} rows.`);
+        activeJob.errors.length ? showError(activeJob.errors.join("\n")) : showNote(`Extracted ${fmRows.length} rows.` + (getOcrKey() ? ` (OCR.space: ${ocrOk} image(s), the rest by Gemini)` : ""));
         activeJob = null;
       }
 
@@ -1603,7 +1734,7 @@
         "Bebo toys": ["Bebo toys", "Bebo", "بيبو"],
         "Pepo Toys": ["Pepo Toys", "Pepo"],
         "Decathlon Egypt": ["Decathlon Egypt", "Decathlon", "Decahtlon", "ديكاتلون"],
-        "Sellers_Hub": ["Sellers_Hub", "Sellers Hub", "Seller Hub", "Seller", "Sailer", "سيلرز هب", "سيلر هب"],
+        "Sellers_Hub": ["Sellers_Hub", "Sellers Hub", "Seller Hub", "Hub", "هب", "سيلر سيلر هب", "Seller", "Sailer", "سيلرز هب", "سيلر هب"],
         "Al-Ittihad Store": ["Al-Ittihad Store", "Al_Ittihad", "Al Ittihad", "الاتحاد"],
         "MegaVolt": ["MegaVolt", "Mega volt", "Mega_volt", "ميجا فولت"],
         Agyad: ["Agyad", "أجياد", "اجياد"],
@@ -1736,6 +1867,7 @@
       // The name as it must appear in every table: English only, without receipt words.
       function en(name) {
         const out = dropReceiptWords(enKnown(name));
+        if (canonicalOf(out) === "Sellers_Hub") return "Sellers_Hub"; // never shown as just "Hub"
         return hasArabic(out) ? translit(out) : out;
       }
 
@@ -2751,8 +2883,6 @@
           try {
             n = await aiLinkSellers(u);
             reconcile({ parse: false, openTab: false });
-            const again = findUnmatchedNames(); // second look at whatever is still alone
-            if (again.fm.length && again.act.length) n += await aiLinkSellers(again);
             // whatever the AI left alone still gets the sound-alike rules
             aiFailed = true; n += localFuzzyLink(); aiFailed = false;
           } catch (x) {
@@ -9604,8 +9734,48 @@ function applyPusStationMappings(nodeRows, stations){
     }
   });
 }
+/* PUS node codes from sheet "PUS 13": [code, station, PUS hub]. Old codes stay; a listed code moves to this hub. */
+[["GPA","EG-Own-Gesr Al Suez-Station","EG-Primary-VDO-PUS Partner Nozha"],["GMA","EG-3PL-Turbo-Imbaba-Station","EG-Primary-VDO-PUS First Mohandseen"],["GMB","EG-Own-Mohandesein-Station","EG-Primary-VDO-PUS First Mohandseen"],["GMC","EG-Own - Shoubra -Station","EG-Primary-VDO-PUS First Mohandseen"],["GFA","EG-3PL-Turbo-Haram-Station","EG-Primary-VDO-PUS Oscar Faisal"],["GFB","EG-Own-Faisal-Station","EG-Primary-VDO-PUS Oscar Faisal"],["GCA","EG-3PL-Turbo-HadayekAlAhram-Station","EG-Primary-VDO-PUS First October"],["GCB","EG-Own-6th October-Station","EG-Primary-VDO-PUS First October"],["GDA","EG-Own-Downtown-Station","EG-Primary-VDO-PUS First Abdelaziz"],["GOB","EG-3PL-Turbo-1st Settlement-Station","EG-Primary Al Rehab"],["GOC","EG-3PL-Turbo-3rd Settlement-Station","EG-Primary Al Rehab"],["FBF","EG-3PL-Turbo-Beni Suef-station","EG-Primary-Al Fayoum"],["FBH","EG-3PL-PUDO-Bani Souief-Station","EG-Primary-Al Fayoum"],["FFB","EG-3PL-Oscar-Fayoum-Station","EG-Primary-Al Fayoum"],["FFF","EG-3PL-PUDO-Fayoum-Station","EG-Primary-Al Fayoum"],["UBT","EG-3PL-Turbo-El-Fayoum-station","EG-Primary-Al Fayoum"],["YBO","EG-3PL-Oscar-Fayoum-Station","EG-Primary-Al Fayoum"],["YAI","EG-3PL-Asia -Buni Suef- Station","EG-Primary-Al Fayoum"],["YFX","EG-3PL-Axis-Bani Souaif-Station","EG-Primary-Al Fayoum"],["YCX","EG-3PL-Axis-Fayoum-Station","EG-Primary-Al Fayoum"],["YEF","EG-3PL-Fawry Plus-Acadia Mall-Station","EG-Primary-Al Fayoum"],["YBF","EG-3PL-Fawry Plus-Al Fayoum-Station","EG-Primary-Al Fayoum"],["YJA","EG-3PL-Fawry Plus-ElWasta-Bani Swif-Station","EG-Primary-Al Fayoum"],["YFF","EG-3PL-FawryPlus-BaniSouaif-Station","EG-Primary-Al Fayoum"],["YHF","EG-3PL-Fawry Plus-New Beni Souif-station","EG-Primary-Al Fayoum"],["Z60","EG-3PL-PUDO-Bani Souief-Station","EG-Primary-Al Fayoum"],["YAU","EG-3PL-PUDO-Fayoum-Station","EG-Primary-Al Fayoum"],["YAF","EG-3PL-FawryPlus-Fayoum-Station","EG-Primary-Al Fayoum"],["UAT","EG-3PL-Turbo-Beni Suef-station","EG-Primary-Al Fayoum"],["BAM","EG-3PL-FCF Mosaam-Benha-station","EG-Primary-El Sadat"],["BAT","EG-3PL-Turbo-Sadat-City-station","EG-Primary-El Sadat"],["BBM","EG-3PL-FCF Mosaam-Benha3-station","EG-Primary-El Sadat"],["BFZ","EG-3PL-Axis-Benha-Station","EG-Primary-El Sadat"],["YIF","EG-3PL-Fawry Sadat City-Station","EG-Primary-El Sadat"],["BCM","EG-3PL-FCF Mosaam-Benha2-station","EG-Primary-El Sadat"],["ESA","EG-3PL-FCF Mosaam-Shebeen Kom 1-station","EG-Primary-Qalioubia-Shibien"],["ESB","EG-3PL-FCF Mosaam-Shebeen Kom 2-station","EG-Primary-Qalioubia-Shibien"],["ESC","EG-3PL-FCF Mosaam-El Qanater-station","EG-Primary-Qalioubia-Shibien"],["FBA","EG-3PL-Asia -Buni Suef- Station","EG-Primary-Al Fayoum"]].forEach(([c,n,r]) => PUS_STATION_MAPPINGS.push({c:c, n:n, r:r, region:'cairo'}));
+/* Added PUS codes: [new code, station, PUS line, region, older code to copy linehaul/type from] */
+const ADDED_PUS_NC = [
+  ['BSA','EG-3PL-Turbo-Sadat-City-station','EG-Primary-El Sadat','cairo','BAT'],
+  ['BBC','EG-3PL-FCF Mosaam-Benha2-station','EG-Primary-El Sadat','cairo','BCM'],
+  ['BBA','EG-3PL-FCF Mosaam-Benha-station','EG-Primary-El Sadat','cairo','BAM'],
+  ['GOA','EG-3PL-Pyramids- Belbes -Station','EG-Primary El Obour','cairo','XAT'],
+  ['RHA','EG-3PL-HM-Hurghada-Station','Hurghada','qena_luxor','YGB']
+];
+ADDED_PUS_NC.forEach(([c,n,r,region]) => PUS_STATION_MAPPINGS.push({c:c, n:n, r:r, region:region}));
 applyPusStationMappings(PUS_STATIC_NC, PUS_STATIONS);
+ADDED_PUS_NC.forEach(([c,,,,from]) => {
+  const row = PUS_STATIC_NC.find(x => x.c === c), old = PUS_STATIC_NC.find(x => x.c === from);
+  if(row && old){ row.l = old.l || ''; row.t = c === 'GOA' ? 'PUS' : (old.t || ''); }
+});
 /* END supplemental PUS mappings */
+
+/* Added LM node codes: [new code, existing station name]. Old codes stay; a code listed here moves to this station.
+   Linehaul and route are copied from a code the station already has. */
+const ADDED_LM_NC = [
+  ['DSB','EG-Sharqia-Fleet-Station'],['DSA','EG-Sharqia-Fleet'],
+  ['IMA','EG-Maadi-Fleet'],['IMB','EG-Maadi-Fleet-Station'],
+  ['INA','EG-Nasr City-Fleet'],['INB','EG-Nasr City-Fleet-Station'],
+  ['OMA','EG-Mohandessin-Fleet'],['OMB','EG-Mohandessin-Fleet-Station'],
+  ['OOA','EG-October-Fleet'],['OOB','EG-October-Fleet-Station'],
+  ['YAA','EG-Assiut-Fleet'],
+  ['AQA','EG-Qalyubia-Fleet'],['QBS','EG-Qalyubia-Fleet-Station'],
+  ['DDA','EG-Dakahlia-Fleet'],['DDB','EG-Dakahlia-Fleet-Station'],
+  ['AAA','EG-Alexandria-Fleet'],['ACS','EG-Alexandria-Fleet-Station'],
+  ['AQB','EG-Qalyubia-Fleet-Station']
+];
+/* the older code of each station, used as the template */
+const LM_BASE_NC = {'Sharqia':['SAO','SBS'],'Maadi':['MAO','MBS'],'Nasr City':['NAO','NBS'],'Mohandessin':['HAO','HBS'],'October':['OAO','OBS'],'Assiut':['YAO','YBS'],'Qalyubia':['QAO','QBS'],'Dakahlia':['DAO','DBS'],'Alexandria':['AAO','ACS']};
+ADDED_LM_NC.forEach(([c, station]) => {
+  if(PUS_STATIC_NC.some(r => r.c === c)) return;
+  const area = Object.keys(LM_BASE_NC).find(a => station.indexOf('EG-' + a + '-') === 0);
+  const codes = LM_BASE_NC[area] || [];
+  const order = station.endsWith('-Station') ? [codes[1], codes[0]] : codes;
+  const base = order.map(k => PUS_STATIC_NC.find(r => r.c === k)).find(Boolean) || {};
+  PUS_STATIC_NC.push({c:c, n:station, c2:c, l:base.l || '', r:base.r || '', t:base.t || 'Fleet'});
+});
 
 let PUS_EXP_ROWS = [];
 let PUS_EXP_META = {fileName:'', count:0, updatedAt:''};
@@ -9621,6 +9791,7 @@ PUS_STATIC_NC.forEach(r => {
   if(k && !ncByCode.has(k)) ncByCode.set(k, r);
 });
 
+if(!ncByCode.has('DDC')) ncByCode.set('DDC', {c:'DDC', n:'EG-3PL-Pyramids- Sinblawen -Station', c2:'DDC', l:'L4- S', r:'EG-Primary-Sharqia Extra', t:'PUS'});
 function extractNodeCodeFromTracking(tn){
   const s = String(tn||'').trim().toUpperCase();
   if(!s) return '';
@@ -9901,6 +10072,11 @@ function buildPusDashRows(inRows){
 }
 
 async function exportInMuExcel(inRows, hubOf, fileName, outRows){
+// same order as the dashboard, so each hub (and each MU) is one block of rows
+const hubKey = r => r.exportHub || r.nodeName || r.lmHub || r.nodeCode || '-';
+const muKey = r => downloadMuKey(r) || '(blank)';
+const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+inRows = inRows.slice().sort((a, b) => cmp(hubKey(a), hubKey(b)) || cmp(muKey(a), muKey(b)));
   // outRows === null: no 'Out of MU' tab at all (PUS downloads)
   const skipOut = outRows === null;
   outRows = outRows || [];
@@ -9929,14 +10105,24 @@ async function exportInMuExcel(inRows, hubOf, fileName, outRows){
   wsIn.addRow(['TR', 'hub', 'MU']);
   inData.forEach(row => wsIn.addRow(row));
   wsIn.getRow(1).eachCell({includeEmpty:false}, (c, n) => { if(n <= 3){ c.font = {bold:true}; c.fill = HDR_FILL; c.border = BX; c.alignment = {horizontal:'center'}; } });
-  dash.forEach((d, i) => {
+  let curHub = '';
+dash.forEach((d, i) => {
     const rowNo = i + 1;
     const cA = wsIn.getCell(rowNo, 5), cB = wsIn.getCell(rowNo, 6), cC = wsIn.getCell(rowNo, 7);
     cA.value = d.a; cB.value = d.b; cC.value = d.c;
+if(d.t === 'hub') curHub = d.a;
+if(d.t !== 'hdr' && d.c > 0){
+  const hit = k => d.t === 'total' || (hubKey(inRows[k]) === curHub && (d.t === 'hub' || muKey(inRows[k]) === d.b));
+  const first = inRows.findIndex((_, k) => hit(k));
+  if(first >= 0){
+    cC.value = {formula:`HYPERLINK("#'In'!A${first + 2}:C${first + 1 + d.c}",${d.c})`, result:d.c};
+    cC.font = {color:{argb:'FF0563C1'}, underline:true};
+  }
+}
     [cA, cB, cC].forEach(c => { c.border = BX; });
     cC.alignment = {horizontal:'center'};
     if(d.t === 'hdr' || d.t === 'total'){
-      [cA, cB, cC].forEach(c => { c.font = {bold:true}; c.fill = HDR_FILL; });
+      [cA, cB, cC].forEach(c => { c.font = c === cC && d.t === 'total' ? {bold:true, underline:true, color:{argb:'FF0563C1'}} : {bold:true}; c.fill = HDR_FILL; });
       if(d.t === 'hdr') [cA, cB, cC].forEach(c => { c.alignment = {horizontal:'center'}; });
     }
   });
@@ -10018,11 +10204,11 @@ function renderPusAndDataCore(){
         const ncs = [...new Set(fixedNcs.concat(rows.concat(getPusOutRows(idx)).map(r => r.nodeCode)).filter(Boolean))].join(', ');
         return `<tr>
           <td><b>${esc(st.label)}</b></td>
-          <td style="color:#2f6b45"><b>${rows.length}</b></td>
-          <td style="color:#b4531f"><b>${outN}</b></td>
-          <td><b>${rows.length + outN}</b></td>
-          <td>${ds}</td>
-          <td>${je}</td>
+          <td style="color:#2f6b45"><b>${trkNum(`pus|${idx}|in`, rows.length)}</b></td>
+          <td style="color:#b4531f"><b>${trkNum(`pus|${idx}|out`, outN)}</b></td>
+          <td><b>${trkNum(`pus|${idx}|all`, rows.length + outN)}</b></td>
+          <td>${trkNum(`pus|${idx}|ds`, ds)}</td>
+          <td>${trkNum(`pus|${idx}|je`, je)}</td>
           <td style="font-family:monospace;font-size:11.5px">${esc(ncs || '-')}</td>
           <td><button type="button" class="p" onclick="downloadPusStationExcel(${idx})" style="padding:4px 10px;font-size:12px">Download sheet</button></td>
         </tr>`;
@@ -10070,6 +10256,14 @@ const LM_HUBS = [
   {label:'EG-Senbellawein-Station', codes:[{c:'DAY',k:'Station',rep:'EG-Dakahlia-Senbellawein-Station'}]},
   {label:'EG-Bilbeis-Station', codes:[{c:'SAY',k:'Station',rep:'EG-Sharqia-Bilbeis-Station'}]}
 ];
+ADDED_LM_NC.forEach(([c, station]) => {
+  LM_HUBS.forEach(h => { if(h.codes.some(x => x.c === c && x.rep !== station)) h.codes = h.codes.filter(x => x.c !== c); });
+  const hub = LM_HUBS.find(h => h.codes.some(x => x.rep === station));
+  if(hub && !hub.codes.some(x => x.c === c)) hub.codes.push({c:c, k:station.endsWith('-Station') ? 'Fleet Station' : 'Fleet', rep:station});
+});
+const DDC_STATION = 'EG-3PL-Pyramids- Sinblawen -Station';
+if(!PUS_STATIC_NC.some(r => r.c === 'DDC')) PUS_STATIC_NC.push({c:'DDC', n:DDC_STATION, c2:'DDC', l:'L4- S', r:'EG-Primary-Sharqia Extra', t:'PUS'});
+LM_HUBS.find(h => h.label === 'EG-Sharqia-Fleet').codes.push({c:'DDC', k:'Station', rep:DDC_STATION});
 const LM_CODE_MAP = new Map();
 LM_HUBS.forEach((h, i) => h.codes.forEach(c => LM_CODE_MAP.set(c.c, {i:i, k:c.k, rep:c.rep})));
 
@@ -10086,6 +10280,38 @@ function getLmDownloadPendingRows(i){
   return getOwnedDownloadRows('lm_' + i, true);
 }
 
+/* ---- click any count to see its tracking numbers ---- */
+const trkNum = (key, n) => `<span data-trk="${key}" title="اضغط لعرض التراكات" style="cursor:pointer;text-decoration:underline">${n}</span>`;
+function trkRows(key){
+  const [kind, i, mode, code] = key.split('|');
+  if(kind === 'log'){ const e = LM_LOG.find(x => x.i === +i); return {name: e ? e.g : '', rows: (e && e.t) || []}; }
+  const lm = kind === 'lm';
+  const inR = () => lm ? getLmRows(+i, true) : getPusMatchedInMuRows(+i);
+  const outR = () => lm ? getLmRows(+i, false) : getPusOutRows(+i);
+  let rows = mode === 'out' ? outR() : mode === 'all' ? inR().concat(outR()) : inR();
+  if(mode === 'ds') rows = rows.filter(r => r.jeds === 'DS');
+  if(mode === 'je') rows = rows.filter(r => r.jeds === 'JE');
+  if(code) rows = rows.filter(r => r.nodeCode === code);
+  return {name: (lm ? LM_HUBS[+i] : PUS_STATIONS[+i]).label, rows: rows.map(r => r.tracking)};
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-trk]');
+  if(!t) return;
+  e.preventDefault(); e.stopPropagation(); // the card under the number must not download or toggle
+  const {name, rows} = trkRows(t.dataset.trk);
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center';
+  box.innerHTML = `<div style="background:var(--panel,#fff);color:var(--ink,#111);width:min(520px,92vw);border-radius:12px;padding:16px">
+    <b>${esc(name)} — ${rows.length}</b>
+    <textarea readonly style="width:100%;height:55vh;margin:10px 0;font-family:monospace;box-sizing:border-box">${esc(rows.join('\n'))}</textarea>
+    <button type="button" class="p" data-a="copy">Copy</button> <button type="button" data-a="close">Close</button></div>`;
+  box.onclick = ev => {
+    if(ev.target === box || ev.target.dataset.a === 'close') box.remove();
+    else if(ev.target.dataset.a === 'copy'){ const a = box.querySelector('textarea'); a.select(); document.execCommand('copy'); ev.target.textContent = 'Copied ✓'; }
+  };
+  document.body.appendChild(box);
+}, true);
+
 async function downloadLmHubExcel(i){
   const h = LM_HUBS[i];
   if(!h) return;
@@ -10094,7 +10320,7 @@ async function downloadLmHubExcel(i){
   const parts = {};
   pendingRows.forEach(r => { const rep = (LM_CODE_MAP.get(r.nodeCode) || {}).rep || h.label; parts[rep] = (parts[rep] || 0) + 1; });
   LM_LOG = LM_LOG.filter(x => x.i !== i);
-  if(pendingRows.length) LM_LOG.push({i:i, g:h.label, n:pendingRows.length, parts:parts});
+  if(pendingRows.length) LM_LOG.push({i:i, g:h.label, n:pendingRows.length, parts:parts, t:pendingRows.map(r => r.tracking)});
   saveLm();
   renderPusAndData();
   const safeName = h.label.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || ('LM_' + (i+1));
@@ -10110,18 +10336,18 @@ function renderLm(){
       const rows = getLmRows(i, true), outRows = getLmRows(i, false);
       const dsCnt = rows.filter(r => r.jeds === 'DS').length;
       const jeCnt = rows.filter(r => r.jeds === 'JE').length;
-      const codeChips = h.codes.map(c => `<span>${esc(c.k)} <b style="font-family:monospace">${esc(c.c)}</b>: <b>${rows.filter(r => r.nodeCode === c.c).length}</b></span>`).join('');
+      const codeChips = h.codes.map(c => `<span>${esc(c.k)} <b style="font-family:monospace">${esc(c.c)}</b>: <b>${trkNum(`lm|${i}|in|${c.c}`, rows.filter(r => r.nodeCode === c.c).length)}</b></span>`).join('');
       return `
         <button type="button" onclick="downloadLmHubExcel(${i})" style="text-align:center;padding:12px 14px;border-radius:10px;border:1.5px solid ${lit?'#4c7a5c':'#c86d3b'};background:${lit?'#e2ede5':'var(--panel)'};color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">
           <strong style="font-size:13px;text-align:center">${esc(h.label)}</strong>
           <span class="c ${lit?'go':''}">${lit?'✓ Lit green':'Download export'}</span>
           <div style="font-size:13px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;width:100%">
-            <span style="color:#2f6b45">In MU: <b>${rows.length}</b></span>
-            <span style="color:#b4531f">Out of MU: <b>${outRows.length}</b></span>
-            <span>Total: <b>${rows.length + outRows.length}</b></span>
+            <span style="color:#2f6b45">In MU: <b>${trkNum(`lm|${i}|in`, rows.length)}</b></span>
+            <span style="color:#b4531f">Out of MU: <b>${trkNum(`lm|${i}|out`, outRows.length)}</b></span>
+            <span>Total: <b>${trkNum(`lm|${i}|all`, rows.length + outRows.length)}</b></span>
           </div>
           <div style="font-size:12px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:100%">
-            <span>In MU → DS: ${dsCnt} | JE: ${jeCnt}</span>
+            <span>In MU → DS: ${trkNum(`lm|${i}|ds`, dsCnt)} | JE: ${trkNum(`lm|${i}|je`, jeCnt)}</span>
           </div>
           <div style="font-size:12px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:100%">${codeChips}</div>
         </button>`;
@@ -10137,13 +10363,13 @@ function renderLm(){
       const body = LM_HUBS.map((h, i) => {
         const rows = getLmRows(i, true), outN = getLmRows(i, false).length;
         const ds = rows.filter(r => r.jeds === 'DS').length, je = rows.filter(r => r.jeds === 'JE').length;
-        const codes = h.codes.map(c => `${esc(c.k)} ${esc(c.c)}: <b>${rows.filter(r => r.nodeCode === c.c).length}</b>`).join(' | ');
+        const codes = h.codes.map(c => `${esc(c.k)} ${esc(c.c)}: <b>${trkNum(`lm|${i}|in|${c.c}`, rows.filter(r => r.nodeCode === c.c).length)}</b>`).join(' | ');
         return `<tr>
           <td><b>${esc(h.label)}</b></td>
-          <td style="color:#2f6b45"><b>${rows.length}</b></td>
-          <td style="color:#b4531f"><b>${outN}</b></td>
-          <td><b>${rows.length + outN}</b></td>
-          <td>${ds}</td><td>${je}</td>
+          <td style="color:#2f6b45"><b>${trkNum(`lm|${i}|in`, rows.length)}</b></td>
+          <td style="color:#b4531f"><b>${trkNum(`lm|${i}|out`, outN)}</b></td>
+          <td><b>${trkNum(`lm|${i}|all`, rows.length + outN)}</b></td>
+          <td>${trkNum(`lm|${i}|ds`, ds)}</td><td>${trkNum(`lm|${i}|je`, je)}</td>
           <td style="font-size:12px">${codes}</td>
           <td><button type="button" class="p" onclick="downloadLmHubExcel(${i})" style="padding:4px 10px;font-size:12px">Download sheet</button></td>
         </tr>`;
@@ -10425,7 +10651,7 @@ function renderDashboard(){
     const e = LM_LOG.find(x => x.i === i);
     const done = !!LM_DL_DONE['lm_' + i];
     
-    const stTxt = done ? (e && e.n > 0 ? '✓ ' + e.n + ' PKG' : '✓ Done') : 'Pending';
+    const stTxt = done ? (e && e.n > 0 ? '✓ ' + (e.t ? trkNum('log|' + i, e.n) : e.n) + ' PKG' : '✓ Done') : 'Pending';
     return `<div class="dbox${done?' done':''}" onclick="dashToggleItem('lm',${i})" title="${esc(h.label)} — click to toggle manually"><span class="nm">${esc(h.label)}</span><span class="st">${stTxt}</span></div>`;
   }).join('');
   const pusBoxes = {cairo:[], qena_luxor:[]};
@@ -10444,7 +10670,7 @@ function renderDashboard(){
   $('dashBadge').className = 'c' + (doneTotal === total ? ' go' : '');
   const tot = LM_LOG.reduce((a, x) => a + x.n, 0);
   $('dbar').innerHTML = `<div><span class="bl">Total Dispatched</span><span class="bn">${tot}</span></div><i class="c">${LM_LOG.length} hub${LM_LOG.length===1?'':'s'}</i>
-    <details ${LM_BOPEN?'open':''} ontoggle="LM_BOPEN=this.open"><summary>Dispatched list</summary><ul>${LM_LOG.map((x, i) => `<li><span>${esc(x.g)}</span><span class="n">${x.n} <button class="x" onclick="lmDel(${i})" title="Remove">✕</button></span></li>`).join('') || '<li><span>Nothing dispatched yet</span></li>'}</ul></details>
+    <details ${LM_BOPEN?'open':''} ontoggle="LM_BOPEN=this.open"><summary>Dispatched list</summary><ul>${LM_LOG.map((x, i) => `<li><span>${esc(x.g)}</span><span class="n">${x.t ? trkNum('log|' + x.i, x.n) : x.n} <button class="x" onclick="lmDel(${i})" title="Remove">✕</button></span></li>`).join('') || '<li><span>Nothing dispatched yet</span></li>'}</ul></details>
     <button class="p" onclick="lmReport()" ${LM_LOG.length?'':'disabled'}>Download dispatch report</button>
     <button class="dres${LM_CONF?' conf':''}" onclick="lmResetTotal()">${LM_CONF?'Click again to confirm':'Reset dispatch total'}</button>`;
 }
@@ -10775,6 +11001,11 @@ window.lpFeed=(wb,name)=>{
     if(NS){const N=XLSX.utils.sheet_to_json(NS,{header:1,defval:''}).slice(1),hubs={};
       N.forEach(r=>{if(T(r[1]))hubs[T(r[1]).toLowerCase()]=hubs[T(r[1]).toLowerCase()]||T(r[2])});
       N.forEach(r=>{[[byCode,r[0],r[1]],[byCity,r[5],r[7]]].forEach(([m,k,lm])=>{const h=hubs[T(lm).toLowerCase()];if(T(k)&&h)m[T(k).toLowerCase()]=h})})}
+    // added node codes (old ones stay). Set last, so a code listed here moves to this hub.
+    const ADDED={'Sharqiya':['DSB','DSA','DDC'],'Maadi':['IMA','IMB'],'Nasr City':['INA','INB'],'Mohandssin':['OMA','OMB'],'October':['OOA','OOB'],'Assuit':['YAA'],'Qalioubia':['AQA','QBS','AQB'],'Daqhlia':['DDA','DDB'],'Alexandria':['AAA','ACS']};
+    for(const g in ADDED)ADDED[g].forEach(k=>byCode[k.toLowerCase()]=g);
+    // PUS node codes (sheet "PUS 13") count under PUS
+    ["GPA","GMA","GMB","GMC","GFA","GFB","GCA","GCB","GDA","GOB","GOC","FBF","FBH","FFB","FFF","UBT","YBO","YAI","YFX","YCX","YEF","YBF","YJA","YFF","YHF","Z60","YAU","YAF","UAT","BAM","BAT","BBM","BFZ","YIF","BCM","ESA","ESB","ESC","FBA","BSA","BBC","BBA","GOA","RHA"].forEach(k=>byCode[k.toLowerCase()]='PUS');
     for(const nm of wb.SheetNames.slice().sort((a,b)=>(b==='Data')-(a==='Data'))){
       const A=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:'',raw:true});
       const H=(A[0]||[]).map(x=>T(x).toLowerCase()),c=n=>H.indexOf(n);
