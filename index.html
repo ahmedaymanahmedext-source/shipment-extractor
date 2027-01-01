@@ -9745,10 +9745,45 @@ const ADDED_PUS_NC = [
   ['RHA','EG-3PL-HM-Hurghada-Station','Hurghada','qena_luxor','YGB']
 ];
 ADDED_PUS_NC.forEach(([c,n,r,region]) => PUS_STATION_MAPPINGS.push({c:c, n:n, r:r, region:region}));
+/* PUS 2027 codes: [code, station code was given for, hub button, region, older code to copy linehaul/type from]. Old codes stay. */
+const ADDED_PUS_2027 = [
+  ['GNA','EG-3PL-Turbo-1st Settlement-Station','EG-Primary Al Rehab','cairo','RAT'],
+  ['RRB','EG-3PL-Hours-El Nasr ST-Station','Hurghada','qena_luxor','YGB'],
+  ['YAE','EG-3PL-Fawry Plus-Dayrout-Station','Dayrout','qena_luxor','YXF'],
+  ['YAN','EG-3PL-Axis-Assuit-Station','EG-3PL-Axis-Assuit-Station','qena_luxor','YDX'],
+  ['YLA','EG-3PL-Pyramids-Luxor-station','EG-3PL-Pyramids-Luxor-station','qena_luxor','XLB'],
+  ['YML','EG-3PL-Axis-Minya-Station','EG-3PL-Axis-Minya-Station','qena_luxor','YZX'],
+  ['YQA','EG-3PL-Pyramids -Qena-station','EG-3PL-Pyramids -Qena-station','qena_luxor','LBB'],
+  ['YQB','EG-3PL-Axis-Luxor-Station','EG-3PL-Axis-Luxor-Station','qena_luxor','YAM'],
+  ['YQM','EG-3PL-Fawry Plus-Armant-Station','Armant','qena_luxor','YNR'],
+  ['YSB','EG-3PL-Pyramids -Sohag-station','EG-3PL-Pyramids -Sohag-station','qena_luxor','LSB'],
+  ['YSD','EG-3PL-Axis-Sohag-Station','EG-3PL-Axis-Sohag-Station','qena_luxor','YAX'],
+  ['YSF','EG-3PL-Hours-El Khelwa-Station','EG-3PL-Hours-El Khelwa-Station','qena_luxor','YBH'],
+  ['YSH','EG-3PL-Hours-El Shahed-Station','EG-3PL-Hours-El Shahed-Station','qena_luxor','YCH'],
+  ['YWA','EG-3PL-Pyramids -Aswan-station','EG-3PL-Pyramids -Aswan-station','qena_luxor','LAB'],
+  ['YAD','EG-3PL-Fawry Plus-Manfalout-Station','EG-3PL-Fawry Plus-Manfalout-Station','qena_luxor'],
+  ['YAG','EG-3PL-Fawry Plus-Qusiya-Station','EG-3PL-Fawry Plus-Qusiya-Station','qena_luxor'],
+  ['YBE','EG-3PL-Bernasos-New Asyut-Station','EG-3PL-Bernasos-New Asyut-Station','qena_luxor'],
+  ['YMO','EG-3PL-Turbo-Minya-station','EG-3PL-Turbo-Minya-station','qena_luxor'],
+  ['YQE','EG-3PL-Fawry Plus-Qena-Station','EG-3PL-Fawry Plus-Qena-Station','qena_luxor'],
+  ['YQG','EG-3PL-Fawry Plus-Farshoot-Qena-Station','EG-3PL-Fawry Plus-Farshoot-Qena-Station','qena_luxor'],
+  ['YQJ','EG-3PL-Fawry Plus-Dishna-Station','EG-3PL-Fawry Plus-Dishna-Station','qena_luxor'],
+  ['YTR','EG-3PL-Fawry Plus-Dishna-Station','EG-3PL-Fawry Plus-Dishna-Station','qena_luxor'],
+  ['YQL','EG-3PL-Fawry Plus-Esna-Station','EG-3PL-Fawry Plus-Esna-Station','qena_luxor'],
+  ['YQN','EG-3PL-Fawry Plus-Al-Mahta Square-Station','EG-3PL-Fawry Plus-Al-Mahta Square-Station','qena_luxor'],
+  ['YSA','EG-3PL-Turbo-Sohag-Station','EG-3PL-Turbo-Sohag-Station','qena_luxor'],
+  ['YSC','EG-3PL-Turbo-Gerga-Station','EG-3PL-Turbo-Gerga-Station','qena_luxor'],
+  ['YSJ','EG-3PL-Hours-Tema-Station','EG-3PL-Hours-Tema-Station','qena_luxor']
+];
+ADDED_PUS_2027.forEach(([c,n,r,region]) => PUS_STATION_MAPPINGS.push({c:c, n:n, r:r, region:region}));
 applyPusStationMappings(PUS_STATIC_NC, PUS_STATIONS);
 ADDED_PUS_NC.forEach(([c,,,,from]) => {
   const row = PUS_STATIC_NC.find(x => x.c === c), old = PUS_STATIC_NC.find(x => x.c === from);
   if(row && old){ row.l = old.l || ''; row.t = c === 'GOA' ? 'PUS' : (old.t || ''); }
+});
+ADDED_PUS_2027.forEach(([c,,,,from]) => {
+  const row = PUS_STATIC_NC.find(x => x.c === c), old = PUS_STATIC_NC.find(x => x.c === from);
+  if(row && old){ row.l = old.l || ''; row.t = old.t || ''; }
 });
 /* END supplemental PUS mappings */
 
